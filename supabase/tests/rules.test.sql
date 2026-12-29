@@ -1,0 +1,182 @@
+-- Checks the access rules against a plain Postgres. Run with: npm run test:db
+-- It stands in for the parts of Supabase the migration expects (auth schema, roles, publication).
+\set ON_ERROR_STOP on
+\set QUIET on
+
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+end $$;
+create schema auth;
+create table auth.users (id uuid primary key, email text);
+create function auth.uid() returns uuid language sql stable as
+  $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+grant usage on schema auth to authenticated, anon;
+grant execute on function auth.uid() to authenticated, anon;
+grant usage on schema public to authenticated, anon, service_role;
+create publication supabase_realtime;
+
+\ir ../migrations/20260101000000_init.sql
+
+-- Test helpers
+create schema t;
+grant usage on schema t to authenticated, anon;
+create table t.ids (k text primary key, v uuid, s text);
+grant all on t.ids to authenticated, anon;
+create function t.id(p text) returns uuid language sql stable as $$ select v from t.ids where k = p $$;
+create function t.code(p text) returns text language sql stable as $$ select s from t.ids where k = p $$;
+create function t.ok(p boolean, p_name text) returns void language plpgsql as $$
+begin
+  if p is distinct from true then raise exception 'FAILED: %', p_name; end if;
+  raise notice 'ok  %', p_name;
+end $$;
+create function t.fails(p_sql text, p_name text) returns void language plpgsql as $$
+begin
+  begin execute p_sql;
+  exception when others then raise notice 'ok  % (%)', p_name, sqlerrm; return;
+  end;
+  raise exception 'FAILED: % (should have been refused)', p_name;
+end $$;
+
+insert into auth.users values
+  ('00000000-0000-0000-0000-00000000000a', 'nadia@x'), ('00000000-0000-0000-0000-00000000000b', 'omar@x'),
+  ('00000000-0000-0000-0000-00000000000c', 'zoe@x'),   ('00000000-0000-0000-0000-00000000000d', 'outsider@x');
+\set nadia 'set request.jwt.claim.sub = ''00000000-0000-0000-0000-00000000000a'';'
+\set omar  'set request.jwt.claim.sub = ''00000000-0000-0000-0000-00000000000b'';'
+\set zoe   'set request.jwt.claim.sub = ''00000000-0000-0000-0000-00000000000c'';'
+\set out   'set request.jwt.claim.sub = ''00000000-0000-0000-0000-00000000000d'';'
+insert into t.ids(k, v) values
+  ('nadia', '00000000-0000-0000-0000-00000000000a'), ('omar', '00000000-0000-0000-0000-00000000000b'),
+  ('zoe', '00000000-0000-0000-0000-00000000000c'), ('out', '00000000-0000-0000-0000-00000000000d');
+
+\o /dev/null
+set role authenticated;
+
+\echo '— Profiles, circles, invites'
+:nadia insert into public.profiles (id, name, phone) values (t.id('nadia'), 'Nadia', '+15550001');
+:omar  insert into public.profiles (id, name, phone) values (t.id('omar'), 'Omar', '+15550002');
+:zoe   insert into public.profiles (id, name) values (t.id('zoe'), 'Zoe');
+:out   insert into public.profiles (id, name) values (t.id('out'), 'Outsider');
+select t.fails($$insert into public.profiles (id, name) values (gen_random_uuid(), 'Fake')$$, 'cannot create a profile for someone else');
+
+:nadia insert into t.ids(k, v) values ('home', public.create_circle('Home'));
+insert into t.ids(k, v, s) select 'inv', id, code from public.create_invite(t.id('home'), 72, 2);
+select t.ok(length(t.code('inv')) = 8, 'invite code has 8 characters');
+
+:out select t.ok((select count(*) from public.circles) = 0, 'outsider sees no circles');
+select t.ok((select count(*) from public.invites) = 0, 'outsider cannot list invite codes');
+select t.ok((select count(*) from public.profiles) = 1, 'outsider sees only their own profile');
+select t.fails($$insert into public.circle_members (circle_id, user_id) values (t.id('home'), t.id('out'))$$, 'cannot add yourself to a circle directly');
+select t.fails($$select public.create_invite(t.id('home'))$$, 'outsider cannot make an invite');
+select t.fails($$select public.join_circle('WRONGCOD')$$, 'wrong code is refused');
+
+:omar select t.ok((public.preview_invite(lower(t.code('inv'))) ->> 'circleName') = 'Home', 'preview shows the circle before joining');
+select t.ok((select count(*) from public.circles) = 0, 'preview does not join');
+select public.join_circle(t.code('inv'));
+select public.join_circle(t.code('inv'));
+select t.ok((select count(*) from public.circle_members) = 2, 'joining twice adds one membership');
+select t.fails($$select public.create_invite(t.id('home'))$$, 'plain member cannot make an invite');
+:zoe select public.join_circle(t.code('inv'));
+:out select t.fails(format('select public.join_circle(%L)', t.code('inv')), 'code stops working after its last use');
+
+\echo '— Locations'
+:nadia insert into public.places (circle_id, name, icon, lat, lng, radius_m, created_by) values (t.id('home'), 'Home', 'home', 51.5000, -0.1000, 150, t.id('nadia'));
+insert into t.ids(k, v) select 'p_home', id from public.places;
+:omar select public.report_location(51.5000, -0.1000, 10, 0, null, 0.8, false, now() - interval '50 minutes');
+select t.ok((select place_id from public.member_states where user_id = t.id('omar')) = t.id('p_home'), 'phone at home is placed at Home');
+select t.ok((select count(*) from public.events where kind = 'arrive') = 0, 'first report is silent');
+select t.fails($$update public.member_states set lat = 0$$, 'cannot write positions directly');
+
+:zoe insert into public.watches (circle_id, watcher_id, target_id, kind) values (t.id('home'), t.id('zoe'), t.id('omar'), 'leave');
+select t.fails($$insert into public.watches (circle_id, watcher_id, target_id, kind) values (t.id('home'), t.id('nadia'), t.id('omar'), 'leave')$$, 'cannot set a watch in someone else''s name');
+:omar select t.ok((select count(*) from public.watches) = 1, 'the watched person can see the watch');
+:nadia select t.ok((select count(*) from public.watches) = 0, 'others cannot see it');
+
+:omar select public.report_location(51.5015, -0.1000, 10, 1, null, 0.8, false, now() - interval '45 minutes');
+select t.ok((select place_id from public.member_states where user_id = t.id('omar')) is not null, 'small drift past the edge does not count as leaving');
+select public.report_location(51.5100, -0.1000, 10, 9, 90, 0.1, false, now() - interval '40 minutes');
+select t.ok((select count(*) from public.events where kind = 'leave') = 1, 'driving off logs one leave');
+select t.ok((select count(*) from public.events where kind = 'battery_low') = 1, 'crossing 15% logs low battery once');
+select public.report_location(51.5110, -0.1000, 10, 9, 90, 0.09, false, now() - interval '39 minutes');
+select t.ok((select count(*) from public.events where kind = 'battery_low') = 1, 'and not again');
+select public.report_location(1, 1, 10, 9, 90, 0.09, false, now() - interval '41 minutes');
+select t.ok((select lat from public.member_states where user_id = t.id('omar')) = 51.5110, 'late, older report is ignored');
+:zoe select t.ok((select count(*) from public.events where kind = 'watch_hit') = 1, 'the watcher is told');
+select t.ok((select count(*) from public.watches) = 0, 'and the watch is used up');
+:nadia select t.ok((select count(*) from public.events where kind = 'watch_hit') = 0, 'nobody else is told');
+
+\echo '— Privacy controls'
+:omar insert into t.ids(k, v) values ('friends', public.create_circle('Friends'));
+select public.set_sharing(t.id('friends'), true, false);
+select public.report_location(51.5123, -0.1234, 8, 9, 90, 0.5, false, now() - interval '30 minutes');
+select t.ok((select lat from public.member_states where user_id = t.id('omar') and circle_id = t.id('home')) = 51.5123, 'family sees the exact spot');
+select t.ok((select lat from public.member_states where user_id = t.id('omar') and circle_id = t.id('friends')) = 51.51, 'friends get the blurred spot from the same report');
+select t.ok((select speed from public.member_states where user_id = t.id('omar') and circle_id = t.id('friends')) is null, 'and no speed');
+
+select public.set_sharing(t.id('home'), false, true, now() + interval '1 hour');
+:nadia select t.ok((select lat is null and battery is null and place_id is null from public.member_states where user_id = t.id('omar')), 'pausing wipes the shared position at once');
+select t.ok((select count(*) from public.events where kind = 'paused') = 1, 'the circle is told about the pause');
+:omar select pg_sleep(0.01); select public.report_location(51.52, -0.12, 8, 0, null, 0.5, false, now());
+select t.ok((select lat from public.member_states where user_id = t.id('omar') and circle_id = t.id('home')) is null, 'reports while paused are dropped');
+
+\echo '— SOS'
+select public.start_sos(t.id('home'), 51.52, -0.12);
+select public.start_sos(t.id('home'), 51.52, -0.12);
+:nadia select t.ok((select count(*) from public.events where kind = 'sos') = 1, 'pressing SOS twice sends one alert');
+select t.ok((select lat from public.member_states where user_id = t.id('omar')) = 51.52, 'SOS shares the exact spot even while paused');
+:omar select t.fails($$select public.set_sharing(t.id('home'), false, true)$$, 'cannot pause during an SOS');
+select public.end_sos(t.id('home'));
+:nadia select t.ok((select lat is null from public.member_states where user_id = t.id('omar')), 'ending SOS returns to paused');
+select t.ok((select lat is null from public.events where kind = 'sos'), 'and clears the spot from the alert');
+
+\echo '— Expired pause'
+reset role;
+update public.circle_members set paused_until = now() - interval '1 minute' where user_id = t.id('omar') and circle_id = t.id('home');
+update public.member_states set updated_at = now() - interval '5 minutes' where user_id = t.id('omar');
+set role authenticated;
+:omar select public.report_location(51.53, -0.12, 8, 0, null, 0.5, false, now());
+select t.ok((select paused_at is null from public.circle_members where user_id = t.id('omar') and circle_id = t.id('home')), 'a timed pause ends by itself');
+select t.ok((select count(*) from public.events where kind = 'resumed') = 1, 'and the circle is told');
+
+\echo '— Check-ins and asking'
+:nadia select public.ask_check_in(t.id('home'), t.id('omar'));
+select t.fails($$select public.ask_check_in(t.id('home'), t.id('omar'))$$, 'asking again right away is refused');
+select t.fails($$select public.ask_check_in(t.id('home'), t.id('out'))$$, 'cannot ask someone outside the circle');
+:zoe select t.ok((select count(*) from public.events where kind = 'ask') = 0, 'a private ask stays between two people');
+:omar select public.check_in(t.id('home'), 'I''m safe');
+:zoe select t.ok((select status from public.member_states where user_id = t.id('omar')) = 'I''m safe', 'check-in reaches the circle');
+
+\echo '— Roles and leaving'
+:zoe select t.fails($$select public.remove_member(t.id('home'), t.id('omar'))$$, 'member cannot remove people');
+select t.fails($$select public.set_role(t.id('home'), t.id('zoe'), 'owner')$$, 'member cannot promote themselves');
+update public.places set name = 'Hacked';
+select t.ok((select name from public.places) = 'Home', 'member cannot edit someone else''s place');
+:nadia select public.set_role(t.id('home'), t.id('zoe'), 'admin');
+:zoe select t.fails($$select public.remove_member(t.id('home'), t.id('nadia'))$$, 'admin cannot remove the owner');
+select public.remove_member(t.id('home'), t.id('omar'));
+:omar select t.ok((select count(*) from public.member_states where circle_id = t.id('home')) = 0, 'a removed person sees nothing more');
+select t.ok((select count(*) from public.events where circle_id = t.id('home')) = 0, 'not even past activity');
+:zoe select t.ok((select count(*) from public.member_states where user_id = t.id('omar')) = 0, 'and their position is gone');
+:nadia select public.leave_circle(t.id('home'));
+:zoe select t.ok((select role from public.circle_members where user_id = t.id('zoe')) = 'owner', 'ownership passes on when the owner leaves');
+
+\echo '— Accounts'
+:omar select public.register_push_token('ExponentPushToken[x]', 'ios');
+:zoe select public.register_push_token('ExponentPushToken[x]', 'ios');
+:omar select t.ok((select count(*) from public.push_tokens) = 0, 'a shared phone notifies only its current user');
+select public.delete_account();
+reset role;
+select t.ok(not exists (select 1 from auth.users where id = t.id('omar')), 'deleting the account removes the user');
+select t.ok(not exists (select 1 from public.circles where id = t.id('friends')), 'and a circle only they were in');
+select t.ok(not exists (select 1 from public.events where actor_id = t.id('omar')), 'and their activity');
+
+\echo '— Signed out'
+set role anon;
+reset request.jwt.claim.sub;
+select t.fails($$select * from public.member_states$$, 'signed-out visitor cannot read positions');
+select t.fails($$select public.preview_invite('AAAAAAAA')$$, 'signed-out visitor cannot probe codes');
+reset role;
+
+\o
+\echo 'All access rules hold.'

@@ -1,0 +1,114 @@
+# Checks the code, builds an installable APK, opens it on an emulator, and only then
+# puts it on the Releases page.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:db
+        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: test }
+
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      # All optional. Without them the APK opens the demo family only.
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      EXPO_PUBLIC_INVITE_URL: ${{ vars.EXPO_PUBLIC_INVITE_URL }}
+      GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      APP_ID: ${{ vars.APP_ID }}
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build
+        working-directory: android
+        # Phones use the two arm versions. x86_64 is only for the emulator test.
+        run: >
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+          -Pexpo.useLegacyPackaging=true
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+      - name: Make the phone version
+        run: ./scripts/phone-apk.sh android/app/build/outputs/apk/release/app-release.apk porchlight.apk
+      - run: mv android/app/build/outputs/apk/release/app-release.apk emulator.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: apk, path: '*.apk', compression-level: 0, retention-days: 14 }
+
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: apk }
+      - name: Let the emulator use the CPU directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 scripts/smoke-test.py emulator.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: smoke-test, path: smoke-test, if-no-files-found: ignore }
+
+  release:
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apk }
+      - name: Update the test build
+        run: |
+          notes="Built from ${GITHUB_SHA::7}. Download porchlight.apk on an Android phone and open it to install. This is a test build, not for Google Play."
+          gh release view test-build >/dev/null 2>&1 \
+            || gh release create test-build --target "$GITHUB_SHA" --prerelease --title "Test build" --notes "$notes"
+          gh release upload test-build porchlight.apk --clobber
+          gh release edit test-build --notes "$notes"

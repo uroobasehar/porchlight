@@ -1,0 +1,5 @@
+project_id = "porchlight"
+
+[functions.push]
+# The webhook signs in with a secret key, which the function checks itself.
+verify_jwt = false
