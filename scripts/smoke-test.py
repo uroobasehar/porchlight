@@ -47,6 +47,14 @@ def wait(text, seconds=40, exact=False, fields=False):
     seen = []
     while time.time() < end:
         seen = nodes(fields) or seen
+        # A slow emulator freezes its own home screen. Our app is judged by the log instead.
+        stuck = [l for l, _x, _y in nodes()] if fields else [s[0] for s in seen]
+        if any("isn't responding" in l and 'Porchlight' not in l for l in stuck):
+            spot = next(((x, y) for l, x, y in nodes() if l == 'Wait'), None)
+            if spot:
+                adb('shell', 'input', 'tap', str(spot[0]), str(spot[1]))
+                time.sleep(3)
+                continue
         for label, x, y in seen:
             if label == text or (not exact and text in label):
                 return x, y
@@ -196,10 +204,10 @@ def live(package):
 
 
 def main():
+    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
+    time.sleep(20)  # lets the emulator finish starting its own apps
     adb('install', '-r', APK)
     package = next(p for p in re.findall(r'package:(\S+)', adb('shell', 'pm', 'list', 'packages', '-3')) if 'porchlight' in p)
-    # A slow emulator shows "isn't responding" boxes for its own apps. Ours is judged by the log.
-    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', package, '-c', 'android.intent.category.LAUNCHER', '1')
     time.sleep(8)

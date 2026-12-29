@@ -40,7 +40,9 @@ export default function RootLayout() {
     if (phase !== 'ready' || demo) return;
     // Someone may have changed the location permission in the phone's settings.
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') startSharing().then((access) => useStore.setState({ access })).catch(() => {});
+      if (state !== 'active') return;
+      startSharing().then((access) => useStore.setState({ access })).catch(() => {});
+      void useStore.getState().refresh();
     });
     const stopTaps = onNotificationTap((circleId, userId, kind) => {
       useStore.getState().selectCircle(circleId);
@@ -70,6 +72,9 @@ export default function RootLayout() {
           <Stack.Screen name="heading" options={{ presentation: 'modal' }} />
           <Stack.Screen name="check-in" options={{ presentation: 'modal' }} />
           <Stack.Screen name="sos" options={{ presentation: 'fullScreenModal' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={phase === 'offline'}>
+          <Stack.Screen name="offline" />
         </Stack.Protected>
         <Stack.Protected guard={phase === 'signedOut'}>
           <Stack.Screen name="welcome" />

@@ -10,10 +10,10 @@ import { registerPhone, unregisterPhone } from './push';
 import { supabase } from './supabase';
 import type { Circle, CircleEvent, Member, Snapshot } from './types';
 
-export type Phase = 'loading' | 'signedOut' | 'needsProfile' | 'needsLocation' | 'ready';
+export type Phase = 'loading' | 'offline' | 'signedOut' | 'needsProfile' | 'needsLocation' | 'ready';
 
 /** The first page someone may see at each step. Pages for other steps are locked. */
-export const START = { signedOut: '/welcome', needsProfile: '/setup', needsLocation: '/permissions', ready: '/' } as const;
+export const START = { offline: '/offline', signedOut: '/welcome', needsProfile: '/setup', needsLocation: '/permissions', ready: '/' } as const;
 
 type Question = { title: string; body: string; action: string; danger?: boolean };
 
@@ -38,6 +38,10 @@ type Store = {
   startDemo: () => Promise<void>;
   signOut: () => Promise<void>;
   finishSetup: () => Promise<void>;
+  /** Tries again after the server couldn't be reached. */
+  retry: () => Promise<void>;
+  /** Fetches everything again, for when the app comes back to the front. */
+  refresh: () => Promise<void>;
   selectCircle: (id: string) => void;
   setPendingCode: (code: string | null) => void;
   markBuzzSeen: (circleId: string) => void;
@@ -130,13 +134,8 @@ export const useStore = create<Store>((set, get) => {
         if (!id) return disconnect();
         userId = id;
         // Supabase asks that other calls wait until this callback has returned.
-        setTimeout(() => {
-          connect(createSupabaseBackend(db, id), false).catch((e: Error) => {
-            userId = null;
-            set({ phase: 'signedOut' });
-            get().say(e.message, true);
-          });
-        }, 0);
+        // Someone who opens the app without a signal is still signed in, so don't show the welcome page.
+        setTimeout(() => { connect(createSupabaseBackend(db, id), false).catch(() => set({ phase: 'offline' })); }, 0);
       });
     },
 
@@ -148,6 +147,17 @@ export const useStore = create<Store>((set, get) => {
       await unregisterPhone().catch(() => {});
       await supabase?.auth.signOut({ scope: 'local' });
       disconnect();
+    },
+
+    async retry() {
+      if (!supabase || !userId) return set({ phase: 'signedOut' });
+      await connect(createSupabaseBackend(supabase, userId), false).catch(() => get().say('Still can’t reach the server.', true));
+    },
+
+    async refresh() {
+      const b = backend;
+      const data = await b?.load().catch(() => null);
+      if (data && backend === b) show(data);
     },
 
     async finishSetup() {
