@@ -28,7 +28,7 @@ export default function Permissions() {
       </Txt>
       <Panel>
         <Row title="You choose for each circle" subtitle="Share your exact spot, a rough area, or nothing." />
-        <Row title="Only where you are now" subtitle="We keep your latest position. There is no map of where you’ve been." />
+        <Row title="Only where you are now" subtitle="We keep your latest position, and a short summary of each drive. Never your route." />
         <Row title="Nobody is tracked in secret" subtitle="Everyone in a circle can see who else is in it." last />
       </Panel>
       <Txt muted>

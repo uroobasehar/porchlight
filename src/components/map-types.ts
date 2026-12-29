@@ -1,8 +1,11 @@
 import type { Light } from '@/lib/describe';
 import type { LatLng } from '@/lib/geo';
+import type { PlaceIcon } from '@/lib/types';
 
-export type MapPerson = LatLng & { id: string; name: string; color: string; light: Light; line: string; approximate: boolean };
-export type MapPlace = LatLng & { id: string; name: string; radiusM: number };
+export type MapPerson = LatLng & {
+  id: string; name: string; color: string; sign: string | null; light: Light; line: string; approximate: boolean;
+};
+export type MapPlace = LatLng & { id: string; name: string; radiusM: number; icon: PlaceIcon };
 
 export type LiveMapProps = {
   people: MapPerson[];
@@ -14,7 +17,6 @@ export type LiveMapProps = {
   /** Space covered by panels, so people aren't hidden behind them. */
   pad: { top: number; bottom: number };
   onPressPerson?: (id: string) => void;
-  onPan?: () => void;
 };
 
 export type PlacePickerProps = { value: LatLng; radiusM: number; onChange: (p: LatLng) => void };

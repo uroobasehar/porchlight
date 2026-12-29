@@ -52,11 +52,11 @@ export default function InviteScreen() {
     <Page title={`Invite to ${circle.name}`} close="close">
       {invite ? (
         <>
-          <View style={{ alignItems: 'center', gap: 16, backgroundColor: c.surface, borderRadius: 14, padding: 22 }}>
+          <View style={{ alignItems: 'center', gap: 16, backgroundColor: c.surface, borderRadius: 28, padding: 22 }}>
             <View accessible accessibilityLabel="Invite QR code" style={{ backgroundColor: '#FFFFFF', padding: 10, borderRadius: 8 }}>
-              <QRCode value={inviteLink(invite.code)} size={176} color="#1A2340" backgroundColor="#FFFFFF" />
+              <QRCode value={inviteLink(invite.code)} size={176} color="#14183A" backgroundColor="#FFFFFF" />
             </View>
-            <Txt accessibilityLabel={invite.code.split('').join(' ')} selectable style={{ fontFamily: font.bold, fontSize: 34, lineHeight: 40, letterSpacing: 3 }}>
+            <Txt accessibilityLabel={invite.code.split('').join(' ')} selectable style={{ fontFamily: font.black, fontSize: 36, lineHeight: 40, letterSpacing: 3 }}>
               {prettyCode(invite.code)}
             </Txt>
             <Txt kind="small" muted style={{ textAlign: 'center' }}>Works for {invite.maxUses} people over the next 3 days.</Txt>

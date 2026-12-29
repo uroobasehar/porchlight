@@ -1,12 +1,14 @@
 export type Role = 'owner' | 'admin' | 'member';
 
-export type Profile = { id: string; name: string; phone: string | null; color: string };
+export type Profile = { id: string; name: string; phone: string | null; color: string; sign: string | null };
 
 export type Member = {
   userId: string;
   name: string;
   phone: string | null;
   color: string;
+  /** An emoji hung on the door instead of initials. */
+  sign: string | null;
   role: Role;
   approximate: boolean;
   pausedAt: string | null;
@@ -23,6 +25,8 @@ export type Member = {
   placeSince: string | null;
   status: string | null;
   statusAt: string | null;
+  headingPlaceId: string | null;
+  headingSince: string | null;
   sosSince: string | null;
   updatedAt: string | null;
 };
@@ -44,11 +48,33 @@ export type Place = {
 
 export type PlaceDraft = Omit<Place, 'id' | 'circleId' | 'createdBy'> & { id?: string };
 
-export type Circle = { id: string; name: string; members: Member[]; places: Place[] };
+export type Circle = {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Tell the circle when someone drives faster than this. Null is off. */
+  speedAlertKmh: number | null;
+  members: Member[];
+  places: Place[];
+};
+
+export type Drive = {
+  id: string;
+  circleId: string;
+  userId: string;
+  startedAt: string;
+  endedAt: string;
+  distanceM: number;
+  /** Metres per second. */
+  topSpeed: number;
+  fromPlace: string | null;
+  toPlace: string | null;
+};
 
 export type EventKind =
   | 'joined' | 'left' | 'removed' | 'arrive' | 'leave' | 'check_in' | 'ask'
-  | 'watch_hit' | 'paused' | 'resumed' | 'battery_low' | 'sos' | 'sos_end';
+  | 'watch_hit' | 'paused' | 'resumed' | 'battery_low' | 'sos' | 'sos_end'
+  | 'buzz' | 'heading' | 'speeding';
 
 export type CircleEvent = {
   id: string;
@@ -70,8 +96,9 @@ export type Invite = { id: string; code: string; expiresAt: string; maxUses: num
 export type InvitePreview = {
   circleId: string;
   circleName: string;
+  circleEmoji: string;
   invitedBy: string | null;
-  members: { name: string; color: string }[];
+  members: { name: string; color: string; sign: string | null }[];
   alreadyIn: boolean;
 };
 
@@ -80,6 +107,7 @@ export type Snapshot = {
   circles: Circle[];
   events: CircleEvent[];
   watches: Watch[];
+  drives: Drive[];
 };
 
 export type Fix = {

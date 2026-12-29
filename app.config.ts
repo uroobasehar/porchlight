@@ -35,7 +35,7 @@ const config: ExpoConfig = {
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
     adaptiveIcon: {
-      backgroundColor: '#1A2340',
+      backgroundColor: '#14183A',
       foregroundImage: './assets/android-icon-foreground.png',
       monochromeImage: './assets/android-icon-monochrome.png',
     },
@@ -47,7 +47,7 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-font',
-    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: '#EDF1F7', dark: { image: './assets/splash-icon.png', backgroundColor: '#111830' } }],
+    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: '#4FB4FF', dark: { image: './assets/splash-icon.png', backgroundColor: '#0D1030' } }],
     ['expo-location', {
       locationWhenInUsePermission: why,
       locationAlwaysAndWhenInUsePermission: why,
@@ -56,14 +56,15 @@ const config: ExpoConfig = {
       isAndroidBackgroundLocationEnabled: true,
       isAndroidForegroundServiceEnabled: true,
     }],
-    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#1A2340' }],
+    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#14183A' }],
     // Android's code shrinker removes a constructor that background tasks need, and the app then
     // crashes on launch. Leave it off unless you test a shrunk build on a real phone.
     ['expo-build-properties', { android: { enableMinifyInReleaseBuilds: false, enableShrinkResourcesInReleaseBuilds: false } }],
-    ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_KEY || undefined }],
+    '@maplibre/maplibre-react-native',
+    'expo-web-browser',
   ],
   experiments: { typedRoutes: true },
-  extra: { googleMaps: !!process.env.GOOGLE_MAPS_ANDROID_KEY, eas: { projectId: process.env.EAS_PROJECT_ID || undefined } },
+  extra: { eas: { projectId: process.env.EAS_PROJECT_ID || undefined } },
 };
 
 export default config;

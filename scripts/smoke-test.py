@@ -1,5 +1,6 @@
-"""Installs the APK on a running emulator, taps through the main screens, and fails if the app
-crashes or a screen doesn't appear. Saves pictures and the phone's log in smoke-test/."""
+"""Installs the APK on a running emulator and uses it like a person would: first the demo, then a
+real account on the real server, with friend.mjs playing a second person. Fails if the app crashes
+or something doesn't happen. Saves pictures and the phone's log in smoke-test/."""
 import re
 import subprocess
 import sys
@@ -20,8 +21,9 @@ def adb(*args, check=True, binary=False):
     return p.stdout if binary else p.stdout.decode(errors='replace')
 
 
-def nodes():
-    """What's on screen, as (label, x, y). Empty while the screen is moving."""
+def nodes(fields=False):
+    """What's on screen, as (label, x, y). Empty while the screen is moving.
+    With `fields`, only the boxes you can type in."""
     if 'dumped to' not in adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml', check=False):
         return []
     try:
@@ -30,18 +32,21 @@ def nodes():
         return []
     found = []
     for n in tree.iter('node'):
-        label = n.get('text') or n.get('content-desc') or ''
+        if fields and 'EditText' not in n.get('class', ''):
+            continue
+        labels = [n.get('content-desc')] if fields else [n.get('text'), n.get('content-desc')]
         x1, y1, x2, y2 = map(int, re.findall(r'-?\d+', n.get('bounds', '[0,0][0,0]')))
-        if label:
-            found.append((label, (x1 + x2) // 2, (y1 + y2) // 2))
+        if y2 - y1 < 8 or x2 - x1 < 8:
+            continue
+        found += [(label, (x1 + x2) // 2, (y1 + y2) // 2) for label in labels if label]
     return found
 
 
-def wait(text, seconds=40, exact=False):
+def wait(text, seconds=40, exact=False, fields=False):
     end = time.time() + seconds
     seen = []
     while time.time() < end:
-        seen = nodes() or seen
+        seen = nodes(fields) or seen
         for label, x, y in seen:
             if label == text or (not exact and text in label):
                 return x, y
@@ -67,20 +72,116 @@ def back():
     time.sleep(1.5)
 
 
-def run(package):
-    # uiautomator says "Look around..." only once the JavaScript has loaded and drawn.
-    tap('Look around with a demo family', seconds=120)
-    wait('Nadia'), wait('Walking'), picture('map')
+def scroll():
+    adb('shell', 'input', 'swipe', '540', '1700', '540', '900', '300')
+    time.sleep(1)
+
+
+def tap_below(text, exact=False):
+    """Taps something that may be further down the page."""
+    for _ in range(5):
+        if any(l == text or (not exact and text in l) for l, _x, _y in nodes()):
+            return tap(text, exact)
+        scroll()
+    tap(text, exact, seconds=5)
+
+
+def fill(label, value):
+    x, y = wait(label, fields=True)
+    adb('shell', 'input', 'tap', str(x), str(y))
+    time.sleep(1)
+    adb('shell', 'input', 'text', value)
+    time.sleep(0.5)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE')  # hides the keyboard
+    time.sleep(1)
+
+
+def friend(*args):
+    p = subprocess.run(['node', 'scripts/friend.mjs', *args], capture_output=True, timeout=90)
+    if p.returncode:
+        raise RuntimeError(f"friend {args[0]}: {p.stderr.decode()[-400:]}")
+    return p.stdout.decode().strip()
+
+
+def until(what, attempt, seconds):
+    """Keeps moving the phone a little, and trying, until `attempt` works."""
+    end, last, n = time.time() + seconds, '', 0
+    while time.time() < end:
+        n += 1
+        adb('emu', 'geo', 'fix', f'{-0.1489 + n * 0.0001:.4f}', '51.4531', check=False)
+        try:
+            result = attempt()
+            if result:
+                return result
+        except RuntimeError as e:
+            last = str(e)
+        time.sleep(4)
+    picture('failed')
+    raise AssertionError(f'{what} did not happen in {seconds}s. {last}')
+
+
+def demo():
+    # The label appears only once the JavaScript has loaded and drawn.
+    wait('See who', 120), time.sleep(3), picture('welcome')
+    tap_below('Look around with a demo family')
+    wait('Nadia'), wait('Walking'), time.sleep(8), picture('map')
+    tap('Hey!'), wait('buzzed Family'), picture('buzz-arrives'), tap('Dismiss')
+    tap('Buzz', exact=True), wait('Buzz Family'), picture('buzz')
+    tap('Map', exact=True), tap('Set off'), wait('Where are you off to?'), picture('set-off'), back()
     tap('Invite', exact=True), wait('Send invite'), picture('invite'), back()
-    tap('Omar'), wait('Directions'), picture('member')
-    tap('Ask to check in'), back()
-    tap('Places'), tap('Add a place'), wait('Use where I am now'), picture('place'), back()
-    tap('Activity'), wait('You asked Omar'), picture('activity')
-    tap('Circle'), wait('Invite someone'), picture('circle')
-    tap('Map'), tap('SOS'), wait('Press and hold'), picture('sos'), back()
-    adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'porchlight://join/ABCD2345', package)
-    wait('Join Cousins'), picture('invite-link')
-    tap('Join Cousins'), wait('Maya'), picture('joined')
+    tap('Show the whole list'), picture('list'), tap('On the way to Home'), wait('Directions'), time.sleep(4), picture('member'), back()
+    tap('Show more of the map')
+    tap('Places', exact=True), tap('Add a place'), wait('Use where I am now'), time.sleep(4), picture('place'), back()
+    tap('Activity', exact=True), wait('Today'), tap('Drives', exact=True), wait('This week'), picture('drives')
+    tap('Circle', exact=True), wait('Invite someone'), picture('circle')
+    tap('Map', exact=True), tap('Add a circle'), wait('Your circles'), picture('circles'), back()
+    tap('SOS'), wait('Press and hold'), picture('sos'), back()
+    tap('Circle', exact=True), tap_below('Close the demo')
+    wait('See who')
+
+
+def live(package):
+    """Two real accounts on the real server: this app, and friend.mjs."""
+    code = friend('setup')
+    email, password = friend('credentials').split()
+    for p in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'POST_NOTIFICATIONS']:
+        adb('shell', 'pm', 'grant', package, f'android.permission.{p}')
+    adb('emu', 'geo', 'fix', '-0.1489', '51.4531')
+
+    tap_below('Continue with Google'), wait('switched on yet'), picture('google-off')
+    time.sleep(5)
+    fill('Email', email), fill('Password', password), picture('sign-up')
+    tap_below('Create my account')
+    wait('Which door is yours?', 60), fill('Name', 'Sam'), picture('door')
+    tap_below('Continue', exact=True)
+    wait('Start with a circle', 60), picture('no-circle')
+
+    adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', f'porchlight://join/{code}', package)
+    wait('Join Test street', 60), picture('join')
+    tap('Join Test street'), wait('Robin', 60)
+    print('ok  signed up and joined a real circle by invite link')
+
+    tap('Call me')
+    print('ok  ', until('The friend getting the position and buzz', lambda: friend('check', 'Call me'), 90))
+    time.sleep(6), picture('real-circle')
+
+    friend('buzz', 'Hello-from-Robin')
+    wait('Hello-from-Robin', 25), picture('real-buzz')
+    print('ok  a buzz shows up while the app is open')
+
+    adb('shell', 'input', 'keyevent', 'HOME')
+    time.sleep(3)
+    notified = lambda text: lambda: text in adb('shell', 'dumpsys', 'notification', '--noredact')
+    friend('buzz', 'Second-buzz')
+    until('A notification just after leaving the app', notified('Second-buzz'), 150)
+    print('ok  a buzz becomes a notification when the app is in the background')
+    time.sleep(100)
+    friend('buzz', 'Third-buzz')
+    start = time.time()
+    until('A notification after two minutes in the background', notified('Third-buzz'), 240)
+    print(f'ok  and still does two minutes later (took {time.time() - start:.0f}s)')
+    adb('shell', 'cmd', 'statusbar', 'expand-notifications'), time.sleep(2), picture('notification')
+    adb('shell', 'cmd', 'statusbar', 'collapse')
 
 
 def main():
@@ -94,7 +195,8 @@ def main():
     pid = adb('shell', 'pidof', package, check=False).strip()
     problem = None
     try:
-        run(package)
+        demo()
+        live(package)
         if adb('shell', 'pidof', package, check=False).strip() != pid:
             problem = 'the app restarted during the test'
     except Exception as e:  # noqa: BLE001 - reported below with the log
@@ -108,7 +210,7 @@ def main():
         details = ' | '.join(c[33:260] for c in crash[:6])
         print(f'::error title=Smoke test::{problem or "crashed"} {details}')
         sys.exit(1)
-    print(f'All screens opened. {step} pictures saved.')
+    print(f'Everything worked. {step} pictures saved.')
 
 
 main()

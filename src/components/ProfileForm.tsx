@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useStore } from '@/lib/store';
-import { DOORS, useColors, type DoorName } from '@/lib/theme';
+import { DOORS, SIGNS, useColors, type DoorName } from '@/lib/theme';
 import { Door } from './Door';
+import { SignPicker } from './SignPicker';
 import { Button, Field, Txt } from './ui';
 
 export function ProfileForm({ action, onSaved }: { action: string; onSaved: () => void }) {
@@ -12,20 +13,21 @@ export function ProfileForm({ action, onSaved }: { action: string; onSaved: () =
   const [name, setName] = useState(me?.name ?? '');
   const [phone, setPhone] = useState(me?.phone ?? '');
   const [color, setColor] = useState(me?.color ?? 'spruce');
+  const [sign, setSign] = useState<string | null>(me?.sign ?? null);
   const [busy, setBusy] = useState(false);
   const digits = phone.replace(/\D/g, '');
   const phoneOk = digits.length === 0 || (digits.length >= 7 && phone.trim().startsWith('+'));
 
   async function save() {
     setBusy(true);
-    const res = await run((b) => b.saveProfile({ name: name.trim(), phone: digits ? phone.trim() : null, color }));
+    const res = await run((b) => b.saveProfile({ name: name.trim(), phone: digits ? phone.trim() : null, color, sign }));
     setBusy(false);
     if (res.ok) onSaved();
   }
 
   return (
     <>
-      <View style={{ alignItems: 'center' }}><Door name={name || '?'} color={color} light="on" size={84} /></View>
+      <View style={{ alignItems: 'center' }}><Door name={name || '?'} color={color} sign={sign} light="on" size={96} /></View>
       <Field label="Name" value={name} onChangeText={setName} maxLength={40} autoComplete="given-name" placeholder="What your family calls you" />
       <Field
         label="Phone number, if you like" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={24}
@@ -44,6 +46,7 @@ export function ProfileForm({ action, onSaved }: { action: string; onSaved: () =
           ))}
         </View>
       </View>
+      <SignPicker label="Hang something on it" none="Your initials" options={SIGNS} value={sign} onChange={setSign} />
       <Button label={busy ? 'Saving' : action} onPress={save} disabled={busy || !name.trim() || !phoneOk} />
     </>
   );

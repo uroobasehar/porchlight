@@ -1,74 +1,87 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Door } from '@/components/Door';
-import { Button, Field, Page, Txt } from '@/components/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Street, useSky, type Neighbour } from '@/components/Street';
+import { Button, Choice, Field, Page, Txt } from '@/components/ui';
+import { createAccount, signIn, signInWithGoogle } from '@/lib/auth';
+import type { Light } from '@/lib/describe';
 import { hasServer } from '@/lib/env';
 import { useStore } from '@/lib/store';
-import { supabase } from '@/lib/supabase';
+
+const HOUSES: Omit<Neighbour, 'light'>[] = [
+  { id: 'nadia', name: 'Nadia', color: 'cranberry', sign: '🌷', atHome: true },
+  { id: 'omar', name: 'Omar', color: 'spruce' },
+  { id: 'zoe', name: 'Zoe', color: 'plum', sign: '🎸', atHome: true },
+  { id: 'grandad', name: 'Grandad', color: 'delft' },
+];
 
 export default function Welcome() {
+  const inset = useSafeAreaInsets();
+  const sky = useSky();
   const { startDemo, say } = useStore.getState();
   const invited = useStore((s) => !!s.pendingCode);
+  const [mode, setMode] = useState<'new' | 'back'>('new');
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState<'email' | 'google' | null>(null);
+  const [lit, setLit] = useState(0);
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
 
-  async function sendCode() {
-    if (!supabase) return;
-    setBusy(true);
-    const to = email.trim().toLowerCase();
-    const { error } = await supabase.auth.signInWithOtp({ email: to });
-    setBusy(false);
-    if (error) say(error.message, true);
-    else setSentTo(to);
+  // The lights come on along the street, one house at a time.
+  useEffect(() => {
+    if (lit >= HOUSES.length) return;
+    const t = setTimeout(() => setLit((n) => n + 1), 420);
+    return () => clearTimeout(t);
+  }, [lit]);
+
+  async function go(kind: 'email' | 'google', work: () => Promise<string | null>) {
+    setBusy(kind);
+    const problem = await work();
+    if (problem) say(problem, true);
+    if (live.current) setBusy(null);
   }
 
-  async function verify() {
-    if (!supabase || !sentTo) return;
-    setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ email: sentTo, token: code.trim(), type: 'email' });
-    setBusy(false);
-    if (error) say('That code is wrong or has expired. Check it, or send a new one.', true);
-  }
+  const ready = /^\S+@\S+\.\S+$/.test(email.trim()) && password.length >= (mode === 'new' ? 8 : 1);
+  const submit = () => ready && void go('email', () => (mode === 'new' ? createAccount(email, password) : signIn(email, password)));
 
   return (
-    <Page title="See who’s home, and who’s on their way.">
-      <View accessible accessibilityLabel="Four front doors. Two have their porch light on." style={{ flexDirection: 'row', marginLeft: -6, marginTop: 4, marginBottom: 8 }}>
-        <Door name="N" color="cranberry" light="on" size={60} />
-        <Door name="O" color="spruce" light="on" size={60} />
-        <Door name="Z" color="plum" light="dim" size={60} />
-        <Door name="G" color="moss" light="off" size={60} />
-      </View>
-      <Txt muted>
-        Everyone in your circle is a front door. When the light is on, their location is live. When it’s off, they’ve paused or their phone is out of reach.
-      </Txt>
+    <Page
+      title="See who’s home, and who’s on their way"
+      hero={
+        <Street height={330 + inset.top} top={inset.top + 14} people={HOUSES.map((h, i) => ({ ...h, light: (i < lit ? 'on' : 'off') satisfies Light }))}>
+          <Txt kind="heading" color={sky.ink} style={{ paddingHorizontal: 20 }}>Porchlight</Txt>
+        </Street>
+      }>
       {invited && <Txt kind="strong">You have an invite. Sign in and it will be waiting.</Txt>}
 
-      {hasServer && !sentTo && (
-        <View style={{ gap: 12 }}>
-          <Field
-            label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address"
-            autoCapitalize="none" autoComplete="email" textContentType="emailAddress" onSubmitEditing={sendCode}
-          />
-          <Button label={busy ? 'Sending' : 'Email me a code'} onPress={sendCode} disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())} />
-        </View>
-      )}
-      {hasServer && sentTo && (
-        <View style={{ gap: 12 }}>
-          <Field
-            label="Code from the email" hint={`Sent to ${sentTo}`} value={code} onChangeText={setCode} keyboardType="number-pad"
-            autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={10} onSubmitEditing={verify}
-          />
-          <Button label={busy ? 'Checking' : 'Sign in'} onPress={verify} disabled={busy || code.trim().length < 6} />
-          <Button label="Use a different email" kind="quiet" onPress={() => { setSentTo(null); setCode(''); }} />
-        </View>
+      {hasServer && (
+        <>
+          <Button label={busy === 'google' ? 'Opening Google' : 'Continue with Google'} kind="quiet" disabled={!!busy} onPress={() => void go('google', signInWithGoogle)} />
+          <View style={{ gap: 14 }}>
+            <Choice
+              label="New or returning" value={mode} onChange={setMode}
+              options={[{ value: 'new', label: 'Create account' }, { value: 'back', label: 'Sign in' }]}
+            />
+            <Field
+              label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address"
+              autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress"
+            />
+            <Field
+              label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
+              autoComplete={mode === 'new' ? 'new-password' : 'current-password'} textContentType={mode === 'new' ? 'newPassword' : 'password'}
+              hint={mode === 'new' ? 'At least 8 characters. Keep it somewhere safe.' : undefined} onSubmitEditing={submit}
+            />
+            <Button
+              label={busy === 'email' ? 'One moment' : mode === 'new' ? 'Create my account' : 'Sign in with email'}
+              icon="mail" onPress={submit} disabled={!!busy || !ready}
+            />
+          </View>
+        </>
       )}
 
       <Button label="Look around with a demo family" kind={hasServer ? 'quiet' : 'primary'} onPress={() => void startDemo()} />
-      {!hasServer && (
-        <Txt kind="small" muted>To sign in with real accounts, connect a server first. The README has the steps.</Txt>
-      )}
+      {!hasServer && <Txt kind="small" muted>This copy of the app isn’t connected to a server, so it only shows the demo.</Txt>}
     </Page>
   );
 }

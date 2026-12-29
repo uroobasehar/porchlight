@@ -1,6 +1,6 @@
 import { at, DRIVE, SPOTS, WALK, type Pt } from '../demo-town';
 import { distanceM } from '../geo';
-import type { Circle, CircleEvent, EventKind, Member, Profile, Snapshot } from '../types';
+import type { Circle, CircleEvent, Drive, EventKind, Member, Profile, Snapshot } from '../types';
 import type { Backend } from './types';
 
 const ME = 'me';
@@ -18,7 +18,7 @@ function newCode(): string {
 }
 
 const blank: Omit<Member, 'userId' | 'name' | 'color'> = {
-  phone: null, role: 'member', approximate: false, pausedAt: null, pausedUntil: null, lat: null, lng: null,
+  phone: null, sign: null, headingPlaceId: null, headingSince: null, role: 'member', approximate: false, pausedAt: null, pausedUntil: null, lat: null, lng: null,
   accuracy: 12, speed: 0, battery: 0.8, charging: false, placeId: null, placeSince: null,
   status: null, statusAt: null, sosSince: null, updatedAt: minAgo(1),
 };
@@ -43,12 +43,14 @@ function walker(path: Pt[]) {
 /** An invented family and a group of friends. Nothing leaves the phone. */
 export function createDemoBackend(): Backend {
   const phone = (n: number) => `+1 555 010${n}`;
-  const me: Profile = { id: ME, name: 'You', phone: phone(0), color: 'delft' };
+  const me: Profile = { id: ME, name: 'You', phone: phone(0), color: 'delft', sign: null };
   const mine = { ...blank, userId: ME, name: me.name, color: me.color, phone: me.phone, battery: 0.64 };
 
   const family: Circle = {
     id: FAMILY,
     name: 'Family',
+    emoji: '🏡',
+    speedAlertKmh: 110,
     places: [
       { id: 'p-home', circleId: FAMILY, name: 'Home', icon: 'home', ...at(SPOTS.home), radiusM: 150, notifyArrive: true, notifyLeave: true, createdBy: ME },
       { id: 'p-school', circleId: FAMILY, name: 'School', icon: 'school', ...at(SPOTS.school), radiusM: 180, notifyArrive: true, notifyLeave: true, createdBy: 'nadia' },
@@ -56,9 +58,9 @@ export function createDemoBackend(): Backend {
     ],
     members: [
       { ...mine, role: 'owner', ...at([-90, 290]), speed: 1.3 },
-      { ...blank, userId: 'nadia', name: 'Nadia', color: 'cranberry', role: 'admin', phone: phone(1), ...at(SPOTS.home), battery: 0.91, charging: true, placeId: 'p-home', placeSince: minAgo(95) },
-      { ...blank, userId: 'omar', name: 'Omar', color: 'spruce', phone: phone(2), ...at(DRIVE[0]!), battery: 0.47, speed: 11 },
-      { ...blank, userId: 'zoe', name: 'Zoe', color: 'plum', phone: phone(3), ...at(SPOTS.school), battery: 0.13, placeId: 'p-school', placeSince: minAgo(212), status: 'Practice until 5', statusAt: minAgo(26) },
+      { ...blank, userId: 'nadia', name: 'Nadia', color: 'cranberry', sign: '🌷', role: 'admin', phone: phone(1), ...at(SPOTS.home), battery: 0.91, charging: true, placeId: 'p-home', placeSince: minAgo(95) },
+      { ...blank, userId: 'omar', name: 'Omar', color: 'spruce', headingPlaceId: 'p-home', headingSince: minAgo(5), phone: phone(2), ...at(DRIVE[0]!), battery: 0.47, speed: 11 },
+      { ...blank, userId: 'zoe', name: 'Zoe', color: 'plum', sign: '🎸', phone: phone(3), ...at(SPOTS.school), battery: 0.13, placeId: 'p-school', placeSince: minAgo(212), status: 'Practice until 5', statusAt: minAgo(26) },
       { ...blank, userId: 'grandad', name: 'Grandad', color: 'moss', phone: phone(4), ...at(SPOTS.grandad), battery: 0.38, updatedAt: minAgo(48) },
     ],
   };
@@ -66,11 +68,13 @@ export function createDemoBackend(): Backend {
   const friends: Circle = {
     id: FRIENDS,
     name: 'Sunday football',
+    emoji: '⚽',
+    speedAlertKmh: null,
     places: [
       { id: 'p-pitch', circleId: FRIENDS, name: 'The pitch', icon: 'park', ...at(SPOTS.pitch), radiusM: 200, notifyArrive: true, notifyLeave: false, createdBy: 'theo' },
     ],
     members: [
-      { ...blank, userId: 'theo', name: 'Theo', color: 'rust', role: 'owner', phone: phone(5), ...at(SPOTS.pitch), battery: 0.72, placeId: 'p-pitch', placeSince: minAgo(18) },
+      { ...blank, userId: 'theo', name: 'Theo', color: 'rust', sign: '🧤', role: 'owner', phone: phone(5), ...at(SPOTS.pitch), battery: 0.72, placeId: 'p-pitch', placeSince: minAgo(18) },
       { ...mine, ...at([-90, 290]), approximate: true, accuracy: 1500, speed: null },
       { ...blank, userId: 'priya', name: 'Priya', color: 'teal', phone: phone(6), pausedAt: minAgo(30), pausedUntil: minAgo(-90), battery: null },
       { ...blank, userId: 'sam', name: 'Sam', color: 'violet', phone: phone(7), ...at([700, 800]), battery: 0.55, speed: 5, status: 'On my way', statusAt: minAgo(6) },
@@ -80,20 +84,34 @@ export function createDemoBackend(): Backend {
   const event = (circleId: string, kind: EventKind, actorId: string, min: number, extra: Partial<CircleEvent> = {}): CircleEvent => ({
     id: newId(), circleId, kind, actorId, actorName: nameOf(actorId), targetId: null, placeName: null, note: null, createdAt: minAgo(min), ...extra,
   });
-  const db: Snapshot = { me, circles: [family, friends], events: [], watches: [] };
+  const pastDrive = (userId: string, hoursAgo: number, minutes: number, km: number, kmh: number, fromPlace: string | null, toPlace: string | null): Drive => ({
+    id: newId(), circleId: FAMILY, userId, startedAt: minAgo(hoursAgo * 60 + minutes), endedAt: minAgo(hoursAgo * 60), distanceM: km * 1000, topSpeed: kmh / 3.6, fromPlace, toPlace,
+  });
+  const drives = [
+    pastDrive('omar', 5.5, 18, 7.4, 62, 'Home', 'The office'), pastDrive('nadia', 3, 24, 11.2, 88, 'School', 'Home'),
+    pastDrive('omar', 22, 21, 7.6, 58, 'The office', 'Home'), pastDrive('nadia', 27, 35, 26.5, 104, 'Home', null),
+    pastDrive('omar', 29, 17, 7.4, 64, 'Home', 'The office'), pastDrive('grandad', 50, 12, 3.1, 46, null, null),
+    pastDrive('omar', 76, 44, 38.9, 109, 'Home', null), pastDrive('nadia', 98, 19, 9.8, 71, null, 'Home'),
+  ];
+  const db: Snapshot = { me, circles: [family, friends], events: [], watches: [], drives };
   function nameOf(id: string) {
     return db.circles.flatMap((c) => c.members).find((m) => m.userId === id)?.name ?? 'Someone';
   }
 
   db.events = [
+    event(FAMILY, 'buzz', 'nadia', 3, { note: '🍽️ Dinner at 7!' }),
     event(FAMILY, 'ask', 'nadia', 4, { targetId: ME }),
+    event(FAMILY, 'heading', 'omar', 5, { placeName: 'Home' }),
     event(FAMILY, 'leave', 'omar', 5, { placeName: 'The office' }),
     event(FAMILY, 'battery_low', 'zoe', 14),
+    event(FAMILY, 'buzz', 'zoe', 25, { note: '🎸 Can someone bring my amp?' }),
+    event(FAMILY, 'buzz', 'omar', 22, { note: '👍 I’ll grab it' }),
     event(FAMILY, 'check_in', 'zoe', 26, { note: 'Practice until 5' }),
     event(FAMILY, 'arrive', 'nadia', 95, { placeName: 'Home' }),
     event(FAMILY, 'arrive', 'zoe', 212, { placeName: 'School' }),
     event(FAMILY, 'arrive', 'omar', 1510, { placeName: 'Home' }),
     event(FAMILY, 'joined', 'grandad', 1680),
+    event(FRIENDS, 'buzz', 'theo', 9, { note: '⚽ Who has the ball?' }),
     event(FRIENDS, 'check_in', 'sam', 6, { note: 'On my way' }),
     event(FRIENDS, 'arrive', 'theo', 18, { placeName: 'The pitch' }),
     event(FRIENDS, 'paused', 'priya', 30),
@@ -139,6 +157,7 @@ export function createDemoBackend(): Backend {
           db.watches = db.watches.filter((x) => x !== w);
         }
       }
+      if (inside && m.headingPlaceId === inside.id) Object.assign(m, { headingPlaceId: null, headingSince: null });
       m.placeId = inside?.id ?? null;
       m.placeSince = inside ? now : null;
     }
@@ -178,19 +197,19 @@ export function createDemoBackend(): Backend {
       for (const c of db.circles) Object.assign(member(c.id, ME), p);
       emit();
     },
-    async deleteAccount() { db.circles = []; db.events = []; db.watches = []; },
+    async deleteAccount() { db.circles = []; db.events = []; db.watches = []; db.drives = []; },
 
-    async createCircle(name) {
+    async createCircle(name, emoji) {
       const id = newId();
       const here = family.members.find((m) => m.userId === ME) ?? mine;
       db.circles.push({
-        id, name, places: [],
-        members: [{ ...mine, name: me.name, color: me.color, phone: me.phone, role: 'owner', lat: here.lat, lng: here.lng, updatedAt: minAgo(0) }],
+        id, name, emoji, speedAlertKmh: null, places: [],
+        members: [{ ...mine, name: me.name, color: me.color, sign: me.sign, phone: me.phone, role: 'owner', lat: here.lat, lng: here.lng, updatedAt: minAgo(0) }],
       });
       emit();
       return id;
     },
-    async renameCircle(id, name) { circle(id).name = name; emit(); },
+    async updateCircle(id, c) { Object.assign(circle(id), c); emit(); },
     async createInvite() {
       return { id: newId(), code: newCode(), expiresAt: minAgo(-72 * 60), maxUses: 10, uses: 0 };
     },
@@ -198,8 +217,8 @@ export function createDemoBackend(): Backend {
     async previewInvite(code) {
       if (code.length !== 8) return null;
       return {
-        circleId: 'cousins', circleName: 'Cousins', invitedBy: 'Maya',
-        members: [{ name: 'Maya', color: 'teal' }, { name: 'Idris', color: 'rust' }],
+        circleId: 'cousins', circleName: 'Cousins', circleEmoji: '🎉', invitedBy: 'Maya',
+        members: [{ name: 'Maya', color: 'teal', sign: '🦊' }, { name: 'Idris', color: 'rust', sign: null }],
         alreadyIn: db.circles.some((c) => c.id === 'cousins'),
       };
     },
@@ -207,11 +226,11 @@ export function createDemoBackend(): Backend {
       if (!db.circles.some((c) => c.id === 'cousins')) {
         const here = at([-90, 290]);
         db.circles.push({
-          id: 'cousins', name: 'Cousins', places: [],
+          id: 'cousins', name: 'Cousins', emoji: '🎉', speedAlertKmh: null, places: [],
           members: [
-            { ...blank, userId: 'maya', name: 'Maya', color: 'teal', role: 'owner', phone: phone(8), ...at([250, 915]), battery: 0.6 },
+            { ...blank, userId: 'maya', name: 'Maya', color: 'teal', sign: '🦊', role: 'owner', phone: phone(8), ...at([250, 915]), battery: 0.6 },
             { ...blank, userId: 'idris', name: 'Idris', color: 'rust', phone: phone(9), ...at([-930, 215]), battery: 0.22 },
-            { ...mine, name: me.name, color: me.color, phone: me.phone, ...here, updatedAt: minAgo(0) },
+            { ...mine, name: me.name, color: me.color, sign: me.sign, phone: me.phone, ...here, updatedAt: minAgo(0) },
           ],
         });
         log('cousins', 'joined', ME);
@@ -245,7 +264,7 @@ export function createDemoBackend(): Backend {
       m.approximate = s.approximate;
       m.pausedAt = s.paused ? (m.pausedAt ?? minAgo(0)) : null;
       m.pausedUntil = s.paused ? s.until : null;
-      if (s.paused) Object.assign(m, { lat: null, lng: null, speed: null, battery: null, placeId: null, placeSince: null });
+      if (s.paused) Object.assign(m, { lat: null, lng: null, speed: null, battery: null, placeId: null, placeSince: null, headingPlaceId: null, headingSince: null });
       else Object.assign(m, at([-90, 290]), { battery: 0.64, updatedAt: minAgo(0), accuracy: s.approximate ? 1500 : 12 });
       if (was !== s.paused) log(id, s.paused ? 'paused' : 'resumed', ME);
       emit();
@@ -267,6 +286,19 @@ export function createDemoBackend(): Backend {
         Object.assign(member(id, uid), { status: reply, statusAt: minAgo(0) });
         log(id, 'check_in', uid, { note: reply });
       });
+    },
+    async sendBuzz(id, message, target) {
+      log(id, 'buzz', ME, { note: message, targetId: target });
+      emit();
+      const answers = ['👍', '❤️', 'On it!', '😂', 'Okay!'];
+      const from = target ?? circle(id).members.find((m) => m.userId !== ME && !m.pausedAt)?.userId;
+      if (from) after(4000, () => log(id, 'buzz', from, { note: answers[++counter % answers.length], targetId: target ? ME : null }));
+    },
+    async setHeading(id, placeId) {
+      const place = circle(id).places.find((p) => p.id === placeId);
+      Object.assign(member(id, ME), { headingPlaceId: place?.id ?? null, headingSince: place ? minAgo(0) : null });
+      if (place) log(id, 'heading', ME, { placeName: place.name });
+      emit();
     },
     async startSos(id) {
       const m = member(id, ME);

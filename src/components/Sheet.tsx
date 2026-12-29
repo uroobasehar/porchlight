@@ -55,13 +55,13 @@ export function Sheet({ low, high, header, children }: { low: number; high: numb
         </Pressable>
         {header}
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: open ? 24 : travel + 24 }}>{children}</ScrollView>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: open ? 24 : travel + 24 }}>{children}</ScrollView>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 22, borderTopRightRadius: 22, boxShadow: '0 -4px 18px rgba(16, 23, 46, 0.14)' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 30, borderTopRightRadius: 30, boxShadow: '0 -4px 18px rgba(16, 23, 46, 0.14)' },
   handleArea: { alignItems: 'center', paddingTop: 10, paddingBottom: 12 },
   handle: { width: 40, height: 5, borderRadius: 3 },
 });

@@ -4,12 +4,18 @@ import Ask from 'lucide-react-native/icons/hand';
 import Battery from 'lucide-react-native/icons/battery';
 import Bell from 'lucide-react-native/icons/bell-ring';
 import Work from 'lucide-react-native/icons/briefcase';
+import Car from 'lucide-react-native/icons/car';
 import Check from 'lucide-react-native/icons/check';
 import CheckIn from 'lucide-react-native/icons/circle-check';
 import Down from 'lucide-react-native/icons/chevron-down';
 import Next from 'lucide-react-native/icons/chevron-right';
 import Copy from 'lucide-react-native/icons/copy';
 import Gym from 'lucide-react-native/icons/dumbbell';
+import Gauge from 'lucide-react-native/icons/gauge';
+import Light from 'lucide-react-native/icons/lamp';
+import Mail from 'lucide-react-native/icons/mail';
+import Send from 'lucide-react-native/icons/send-horizontal';
+import Buzz from 'lucide-react-native/icons/vibrate';
 import Eye from 'lucide-react-native/icons/eye';
 import Home from 'lucide-react-native/icons/house';
 import Locate from 'lucide-react-native/icons/locate-fixed';
@@ -40,6 +46,7 @@ const icons = {
   leave: Leave, map: MapIcon, pin: Pin, message: Message, text: Text, directions: Directions, pause: Pause,
   edit: Edit, phone: Phone, plus: Plus, school: School, share: Share, shop: Shop, ticket: Ticket,
   trash: Trash, park: Park, warning: Warning, invite: Invite, people: People, close: Close,
+  car: Car, gauge: Gauge, light: Light, mail: Mail, send: Send, buzz: Buzz,
 };
 
 export type IconName = keyof typeof icons;

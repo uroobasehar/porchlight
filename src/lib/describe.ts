@@ -53,6 +53,8 @@ export function describe(m: Member, circle: Circle, now: number): Description {
 
   const mps = m.speed ?? 0;
   const here = { lat: m.lat, lng: m.lng };
+  const goal = circle.places.find((p) => p.id === m.headingPlaceId);
+  if (goal) return { light, line: `On the way to ${goal.name}, ${formatDistance(distanceM(here, goal))} to go` };
   const nearest = circle.places
     .map((p) => ({ name: p.name, d: distanceM(here, p) }))
     .sort((a, b) => a.d - b.d)[0];
@@ -83,6 +85,12 @@ export function eventText(e: CircleEvent, myId: string, nameOf: (id: string | nu
     case 'paused': return `${who} paused sharing`;
     case 'resumed': return `${who} started sharing again`;
     case 'battery_low': return mine ? 'Your phone is low on battery' : `${who}'s phone is low on battery`;
+    case 'buzz': {
+      const to = e.targetId ? (mine ? ` to ${nameOf(e.targetId)}` : ' to you') : '';
+      return `${who}${to}: ${e.note}`;
+    }
+    case 'heading': return `${who} set off for ${place}`;
+    case 'speeding': return `${who} drove at ${formatSpeed(Number(e.note) / 3.6)}`;
     case 'sos': return `${who} sent an SOS`;
     case 'sos_end': return `${who} ended the SOS`;
   }

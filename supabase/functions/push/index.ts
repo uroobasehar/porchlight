@@ -1,5 +1,6 @@
 // Sends a push notification for each new row in public.events.
-// Called by a Database Webhook that signs in with a secret key. See the README for setup.
+// The database calls this with an event id (see push_event in the migration). It needs no password:
+// claim_push hands out each recent event once, so calling it again sends nothing.
 import { withSupabase } from 'npm:@supabase/server@^1';
 
 type EventRow = {
@@ -28,6 +29,9 @@ function message(e: EventRow): string | null {
     case 'ask': return `${who} asked you to check in`;
     case 'watch_hit': return e.note === 'leave' ? `${who} left ${place}` : `${who} arrived at ${place}`;
     case 'battery_low': return `${who}'s phone is low on battery`;
+    case 'buzz': return `${who}: ${e.note}`;
+    case 'heading': return `${who} is on the way to ${place}`;
+    case 'speeding': return `${who} is driving at ${e.note} km/h`;
     case 'sos': return `${who} needs help. Open to see where they are.`;
     case 'sos_end': return `${who} ended the SOS`;
     default: return null;
@@ -35,14 +39,19 @@ function message(e: EventRow): string | null {
 }
 
 export default {
-  fetch: withSupabase({ auth: 'secret' }, async (req, ctx) => {
-    const payload = await req.json();
-    if (payload.type !== 'INSERT' || payload.table !== 'events') return new Response('ignored');
-    const e = payload.record as EventRow;
+  fetch: withSupabase({ auth: 'none' }, async (req, ctx) => {
+    const { event } = await req.json().catch(() => ({}));
+    if (typeof event !== 'string') return new Response('no event', { status: 400 });
+    const db = ctx.supabaseAdmin;
+    const { data: claimed, error } = await db.rpc('claim_push', { p_event: event });
+    if (error) {
+      console.error('claim_push failed', error.message);
+      return new Response('error', { status: 500 });
+    }
+    const e = claimed?.[0] as EventRow | undefined;
+    if (!e) return new Response('already sent, or too old');
     const body = message(e);
     if (!body || QUIET.has(e.kind)) return new Response('quiet');
-
-    const db = ctx.supabaseAdmin;
 
     if (e.kind === 'arrive' || e.kind === 'leave') {
       if (!e.place_id) return new Response('place gone');
@@ -67,15 +76,16 @@ export default {
     if (!tokens?.length) return new Response('no phones');
 
     const sos = e.kind === 'sos';
+    const loud = sos || e.kind === 'buzz' || e.kind === 'ask';
     const messages = tokens.map(({ token }) => ({
       to: token,
       title: sos ? `SOS from ${e.actor_name}` : circle?.name,
       body,
       sound: 'default',
-      priority: sos ? 'high' : 'default',
-      channelId: sos ? 'sos' : 'default',
+      priority: loud ? 'high' : 'default',
+      channelId: sos ? 'sos' : loud ? 'buzz' : 'default',
       interruptionLevel: sos ? 'time-sensitive' : 'active',
-      data: { circleId: e.circle_id, userId: e.actor_id },
+      data: { circleId: e.circle_id, userId: e.actor_id, kind: e.kind },
     }));
 
     // Expo accepts up to 100 messages per request.

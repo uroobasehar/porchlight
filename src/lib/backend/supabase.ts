@@ -1,5 +1,5 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
-import type { Circle, CircleEvent, Invite, InvitePreview, Member, Place, Profile, Snapshot, Watch } from '../types';
+import type { Circle, CircleEvent, Drive, Invite, InvitePreview, Member, Place, Profile, Snapshot, Watch } from '../types';
 import type { Backend } from './types';
 
 // Rows arrive untyped, and the `toX` functions give them a shape. For generated types run:
@@ -16,14 +16,19 @@ function unwrap<T>(res: { data: T; error: PostgrestError | null }): T {
   return res.data;
 }
 
-const toProfile = (r: Row): Profile => ({ id: r.id, name: r.name, phone: r.phone, color: r.color });
+const toProfile = (r: Row): Profile => ({ id: r.id, name: r.name, phone: r.phone, color: r.color, sign: r.sign });
 
 const toPlace = (r: Row): Place => ({
   id: r.id, circleId: r.circle_id, name: r.name, icon: r.icon, lat: r.lat, lng: r.lng, radiusM: r.radius_m,
   notifyArrive: r.notify_arrive, notifyLeave: r.notify_leave, createdBy: r.created_by,
 });
 
-const toEvent = (r: Row): CircleEvent => ({
+const toDrive = (r: Row): Drive => ({
+  id: r.id, circleId: r.circle_id, userId: r.user_id, startedAt: r.started_at, endedAt: r.ended_at,
+  distanceM: r.distance_m, topSpeed: r.top_speed, fromPlace: r.from_place, toPlace: r.to_place,
+});
+
+export const toEvent = (r: Row): CircleEvent => ({
   id: r.id, circleId: r.circle_id, kind: r.kind, actorId: r.actor_id, actorName: r.actor_name,
   targetId: r.target_id, placeName: r.place_name, note: r.note, createdAt: r.created_at,
 });
@@ -40,6 +45,7 @@ const stateFields = (s: Row) => ({
   lat: s.lat ?? null, lng: s.lng ?? null, accuracy: s.accuracy ?? null, speed: s.speed ?? null,
   battery: s.battery ?? null, charging: s.charging ?? null, placeId: s.place_id ?? null,
   placeSince: s.place_since ?? null, status: s.status ?? null, statusAt: s.status_at ?? null,
+  headingPlaceId: s.heading_place_id ?? null, headingSince: s.heading_since ?? null,
   sosSince: s.sos_since ?? null, updatedAt: s.updated_at ?? null,
 });
 
@@ -51,15 +57,16 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
   const rpc = async <T = unknown>(name: string, args?: Row): Promise<T> => unwrap(await db.rpc(name, args)) as T;
 
   async function load(): Promise<Snapshot> {
-    const [profiles, circles, members, states, places, events, watches] = await Promise.all([
-      db.from('profiles').select('id, name, phone, color').then(unwrap),
-      db.from('circles').select('id, name, created_at').order('created_at').then(unwrap),
+    const [profiles, circles, members, states, places, events, watches, drives] = await Promise.all([
+      db.from('profiles').select('id, name, phone, color, sign').then(unwrap),
+      db.from('circles').select('id, name, emoji, speed_alert_kmh, created_at').order('created_at').then(unwrap),
       db.from('circle_members').select('*').then(unwrap),
       db.from('member_states').select('*').then(unwrap),
       db.from('places').select('*').order('created_at').then(unwrap),
-      db.from('events').select('*').order('created_at', { ascending: false }).limit(150).then(unwrap),
+      db.from('events').select('*').order('created_at', { ascending: false }).limit(200).then(unwrap),
       db.from('watches').select('*').then(unwrap),
-    ]) as [Row[], Row[], Row[], Row[], Row[], Row[], Row[]];
+      db.from('drives').select('*').order('started_at', { ascending: false }).limit(300).then(unwrap),
+    ]) as [Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[]];
 
     const profileById = new Map(profiles.map((p) => [p.id, toProfile(p)]));
     const stateByKey = new Map(states.map((s) => [`${s.circle_id}:${s.user_id}`, s]));
@@ -69,13 +76,15 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
       circles: circles.map((c): Circle => ({
         id: c.id,
         name: c.name,
+        emoji: c.emoji,
+        speedAlertKmh: c.speed_alert_kmh,
         places: places.filter((p) => p.circle_id === c.id).map(toPlace),
         members: members
           .filter((m) => m.circle_id === c.id && profileById.has(m.user_id))
           .map((m): Member => {
             const p = profileById.get(m.user_id)!;
             return {
-              userId: p.id, name: p.name, phone: p.phone, color: p.color, role: m.role,
+              userId: p.id, name: p.name, phone: p.phone, color: p.color, sign: p.sign, role: m.role,
               approximate: m.approximate, pausedAt: m.paused_at, pausedUntil: m.paused_until,
               ...stateFields(stateByKey.get(`${c.id}:${p.id}`) ?? {}),
             };
@@ -84,6 +93,7 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
       })),
       events: events.map(toEvent),
       watches: watches.map(toWatch),
+      drives: drives.map(toDrive),
     };
     return latest;
   }
@@ -112,7 +122,7 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
           };
           onChange(latest);
         });
-      for (const table of ['events', 'circle_members', 'circles', 'places', 'watches', 'profiles']) {
+      for (const table of ['events', 'circle_members', 'circles', 'places', 'watches', 'profiles', 'drives']) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table }, reload);
       }
       // Fires on first connect and after every dropped connection, so nothing missed stays missed.
@@ -131,8 +141,10 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
     },
     deleteAccount: () => rpc('delete_account'),
 
-    createCircle: (name) => rpc<string>('create_circle', { p_name: name }),
-    async renameCircle(id, name) { unwrap(await db.from('circles').update({ name }).eq('id', id)); },
+    createCircle: (name, emoji) => rpc<string>('create_circle', { p_name: name, p_emoji: emoji }),
+    async updateCircle(id, c) {
+      unwrap(await db.from('circles').update({ name: c.name, emoji: c.emoji, speed_alert_kmh: c.speedAlertKmh }).eq('id', id));
+    },
     async createInvite(id) { return toInvite(await rpc<Row>('create_invite', { p_circle: id })); },
     revokeInvite: (id) => rpc('revoke_invite', { p_invite: id }),
     previewInvite: (code) => rpc<InvitePreview | null>('preview_invite', { p_code: code }),
@@ -149,6 +161,8 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
     }),
     checkIn: (id, status) => rpc('check_in', { p_circle: id, p_status: status }),
     clearStatus: (id) => rpc('clear_status', { p_circle: id }),
+    sendBuzz: (id, message, target) => rpc('send_buzz', { p_circle: id, p_message: message, p_target: target }),
+    setHeading: (id, place) => rpc('set_heading', { p_circle: id, p_place: place }),
     askCheckIn: (id, user) => rpc('ask_check_in', { p_circle: id, p_target: user }),
     startSos: (id, at) => rpc('start_sos', { p_circle: id, p_lat: at?.lat ?? null, p_lng: at?.lng ?? null }),
     endSos: (id) => rpc('end_sos', { p_circle: id }),

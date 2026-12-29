@@ -1,7 +1,6 @@
 /**
- * Draws the demo's invented town without any map service. Used in the browser preview, and for
- * the demo on Android builds that have no Google Maps key. It never shows real streets, so
- * LiveMap.tsx only uses it for the demo family.
+ * Draws the demo's invented town without any map service, for the browser preview and Expo Go.
+ * It never shows real streets, so LiveMap.tsx only uses it for the demo family.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, PanResponder, Pressable, StyleSheet, View } from 'react-native';
@@ -85,7 +84,7 @@ function useDrag(get: () => Cam, move: (c: Cam) => void) {
   return drag.handlers;
 }
 
-export function DrawnMap({ people, places, focusId, recentre = 0, pad, onPressPerson, onPan }: LiveMapProps) {
+export function DrawnMap({ people, places, focusId, recentre = 0, pad, onPressPerson }: LiveMapProps) {
   const c = useColors();
   const [size, setSize] = useState<Size>({ w: 390, h: 700 });
   const focus = people.find((p) => p.id === focusId);
@@ -112,7 +111,7 @@ export function DrawnMap({ people, places, focusId, recentre = 0, pad, onPressPe
   const [fitted, setFitted] = useState({ key: '', cam: { x: 0, y: -400, mpp: 5 } });
   if (fitted.key !== key) setFitted({ key, cam: fit() });
   const { cam, ref, jump } = useCamera(fitted.cam);
-  const drag = useDrag(() => ref.current, (next) => { jump(next); onPan?.(); });
+  const drag = useDrag(() => ref.current, jump);
 
   const px = (p: { lat: number; lng: number }) => {
     const m = toMetres(TOWN_CENTRE, p);
@@ -144,7 +143,7 @@ export function DrawnMap({ people, places, focusId, recentre = 0, pad, onPressPe
           key={p.id} accessibilityRole="button" accessibilityLabel={`${p.name}. ${p.line}`}
           onPress={() => onPressPerson?.(p.id)}
           style={[styles.marker, px(p)]}>
-          <Door name={p.name} color={p.color} light={p.light} size={36} />
+          <Door name={p.name} color={p.color} sign={p.sign} light={p.light} size={38} pop />
         </Pressable>
       ))}
     </View>

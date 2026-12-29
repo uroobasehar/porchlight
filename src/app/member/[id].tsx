@@ -1,11 +1,12 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BatteryLevel } from '@/components/BatteryLevel';
 import { Door } from '@/components/Door';
 import { LiveMap } from '@/components/LiveMap';
-import { goBack, IconButton, Page, Panel, QuickAction, Row, Toggle, Txt } from '@/components/ui';
+import { Button, goBack, IconButton, Page, Panel, QuickAction, Row, Toggle, Txt } from '@/components/ui';
 import { ago, describe, eventText } from '@/lib/describe';
+import { formatDistance, formatSpeed } from '@/lib/geo';
 import { call, directions, text, whatsapp } from '@/lib/links';
 import { useCircle, useMe, useNow, useStore } from '@/lib/store';
 import { useColors } from '@/lib/theme';
@@ -18,7 +19,7 @@ export default function MemberScreen() {
   const now = useNow();
   const circle = useCircle();
   const me = useMe();
-  const { events, watches } = useStore((s) => s.data);
+  const { events, watches, drives } = useStore((s) => s.data);
   const { run, say } = useStore.getState();
   const m = circle?.members.find((x) => x.userId === id);
 
@@ -29,6 +30,7 @@ export default function MemberScreen() {
   const { light, line } = describe(m, circle, now);
   const nameOf = (uid: string | null) => circle.members.find((x) => x.userId === uid)?.name ?? 'someone';
   const spot = m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : null;
+  const week = drives.filter((d) => d.circleId === circle.id && d.userId === m.userId && now - Date.parse(d.startedAt) < 7 * 86_400_000);
   const recent = events
     .filter((e) => e.circleId === circle.id && (e.actorId === m.userId || (e.targetId === m.userId && e.actorId === me.userId)))
     .slice(0, 6);
@@ -42,11 +44,11 @@ export default function MemberScreen() {
         {spot ? (
           <LiveMap
             focusId={m.userId} places={circle.places} pad={{ top: inset.top, bottom: 20 }}
-            people={[{ id: m.userId, name: m.name, color: m.color, light, line, ...spot, approximate: m.approximate && !m.sosSince }]}
+            people={[{ id: m.userId, name: m.name, color: m.color, sign: m.sign, light, line, ...spot, approximate: m.approximate && !m.sosSince }]}
           />
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 44, backgroundColor: c.sunken }}>
-            <Door name={m.name} color={m.color} light={light} size={92} />
+            <Door name={m.name} color={m.color} sign={m.sign} light={light} size={100} />
           </View>
         )}
         <View style={{ position: 'absolute', top: inset.top + 10, left: 14 }}>
@@ -67,6 +69,7 @@ export default function MemberScreen() {
         </View>
 
         <View style={{ gap: 10 }}>
+          <Button label={`Buzz ${m.name}`} icon="buzz" onPress={() => router.push({ pathname: '/buzz', params: { to: m.userId, at: String(Date.now()) } })} />
           <View style={styles.actions}>
             <QuickAction icon="phone" label="Call" disabled={!m.phone} onPress={() => m.phone && open(call(m.phone))} />
             <QuickAction icon="text" label="Text" disabled={!m.phone} onPress={() => m.phone && open(text(m.phone))} />
@@ -87,6 +90,23 @@ export default function MemberScreen() {
           <Toggle title="They leave where they are" value={watching('leave')} onChange={(on) => void run((b) => b.setWatch(circle.id, m.userId, 'leave', on))} last />
         </Panel>
 
+        {week.length > 0 && (
+          <Panel title="Driving this week" note="Routes aren’t saved.">
+            <View style={{ flexDirection: 'row', paddingVertical: 14 }}>
+              {[
+                [String(week.length), week.length === 1 ? 'drive' : 'drives'],
+                [formatDistance(week.reduce((n, d) => n + d.distanceM, 0)), 'in total'],
+                [formatSpeed(Math.max(...week.map((d) => d.topSpeed))), 'top speed'],
+              ].map(([big, small]) => (
+                <View key={small} style={{ flex: 1 }}>
+                  <Txt kind="heading" accessibilityRole="text">{big}</Txt>
+                  <Txt kind="small" muted>{small}</Txt>
+                </View>
+              ))}
+            </View>
+          </Panel>
+        )}
+
         {recent.length > 0 && (
           <Panel title="Lately">
             {recent.map((e, i) => (
@@ -100,6 +120,6 @@ export default function MemberScreen() {
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, marginTop: -20, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  card: { flex: 1, marginTop: -28, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   actions: { flexDirection: 'row', gap: 10 },
 });

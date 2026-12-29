@@ -15,6 +15,12 @@ concurrency:
 permissions:
   contents: read
 
+# Public values, not secrets: every copy of the app contains them. To build against another
+# Supabase project, set repository variables with the same names.
+env:
+  EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL || 'https://tdfbwosfbvqmhokrgkhc.supabase.co' }}
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_LaIdMoGU23lTyU3VymNSgg_N4nUqfmh' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -40,11 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      # All optional. Without them the APK opens the demo family only.
-      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       EXPO_PUBLIC_INVITE_URL: ${{ vars.EXPO_PUBLIC_INVITE_URL }}
-      GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
       EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
       APP_ID: ${{ vars.APP_ID }}
       EXPO_NO_TELEMETRY: 1
@@ -73,11 +75,18 @@ jobs:
   smoke-test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    env:
+      TEST_ID: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v8
         with: { name: apk }
+      - name: Check that the map styles exist
+        run: for s in liberty fiord; do curl -fsS -o /dev/null -w "$s %{http_code}\n" "https://tiles.openfreemap.org/styles/$s"; done
       - name: Let the emulator use the CPU directly
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -90,6 +99,9 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: python3 scripts/smoke-test.py emulator.apk
+      - name: Remove the test accounts
+        if: always()
+        run: node scripts/friend.mjs cleanup
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: smoke-test, path: smoke-test, if-no-files-found: ignore }

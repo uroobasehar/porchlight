@@ -1,7 +1,8 @@
-import { FamiljenGrotesk_400Regular } from '@expo-google-fonts/familjen-grotesk/400Regular';
-import { FamiljenGrotesk_500Medium } from '@expo-google-fonts/familjen-grotesk/500Medium';
-import { FamiljenGrotesk_600SemiBold } from '@expo-google-fonts/familjen-grotesk/600SemiBold';
-import { FamiljenGrotesk_700Bold } from '@expo-google-fonts/familjen-grotesk/700Bold';
+import { Gabarito_400Regular } from '@expo-google-fonts/gabarito/400Regular';
+import { Gabarito_500Medium } from '@expo-google-fonts/gabarito/500Medium';
+import { Gabarito_600SemiBold } from '@expo-google-fonts/gabarito/600SemiBold';
+import { Gabarito_700Bold } from '@expo-google-fonts/gabarito/700Bold';
+import { Gabarito_900Black } from '@expo-google-fonts/gabarito/900Black';
 import { useFonts } from 'expo-font';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -23,7 +24,7 @@ export default function RootLayout() {
   const demo = useStore((s) => s.demo);
   const pendingCode = useStore((s) => s.pendingCode);
   const [fontsReady, fontError] = useFonts({
-    FamiljenGrotesk_400Regular, FamiljenGrotesk_500Medium, FamiljenGrotesk_600SemiBold, FamiljenGrotesk_700Bold,
+    Gabarito_400Regular, Gabarito_500Medium, Gabarito_600SemiBold, Gabarito_700Bold, Gabarito_900Black,
   });
   const loaded = (fontsReady || !!fontError) && phase !== 'loading';
 
@@ -41,9 +42,11 @@ export default function RootLayout() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') startSharing().then((access) => useStore.setState({ access })).catch(() => {});
     });
-    const stopTaps = onNotificationTap((circleId, userId) => {
+    const stopTaps = onNotificationTap((circleId, userId, kind) => {
       useStore.getState().selectCircle(circleId);
-      router.push({ pathname: '/member/[id]', params: { id: userId } });
+      if (kind === 'buzz') router.push('/buzz');
+      else if (kind === 'ask') router.push('/check-in');
+      else router.push({ pathname: '/member/[id]', params: { id: userId } });
     });
     return () => { sub.remove(); stopTaps(); };
   }, [phase, demo]);
@@ -64,6 +67,7 @@ export default function RootLayout() {
           <Stack.Screen name="circle/person" options={{ presentation: 'modal' }} />
           <Stack.Screen name="circle/invite" options={{ presentation: 'modal' }} />
           <Stack.Screen name="place/edit" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="heading" options={{ presentation: 'modal' }} />
           <Stack.Screen name="check-in" options={{ presentation: 'modal' }} />
           <Stack.Screen name="sos" options={{ presentation: 'fullScreenModal' }} />
         </Stack.Protected>

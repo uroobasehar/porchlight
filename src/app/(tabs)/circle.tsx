@@ -1,21 +1,25 @@
 import { router } from 'expo-router';
-import { ScrollView } from 'react-native';
-import { Door } from '@/components/Door';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NoCircle } from '@/components/NoCircle';
+import { Street } from '@/components/Street';
 import { Button, IconButton, Page, Panel, Row, Txt } from '@/components/ui';
 import { describe, isPaused } from '@/lib/describe';
+import { formatSpeed } from '@/lib/geo';
 import { useCircle, useMe, useNow, useStore } from '@/lib/store';
 
 export default function CircleScreen() {
   const now = useNow();
+  const inset = useSafeAreaInsets();
   const circle = useCircle();
   const me = useMe();
   const demo = useStore((s) => s.demo);
+  const count = useStore((s) => s.data.circles.length);
   const { run, ask, signOut } = useStore.getState();
   if (!circle || !me) return <NoCircle />;
   const admin = me.role !== 'member';
   const shares = (m: typeof me) => (isPaused(m, now) ? 'Paused' : m.approximate ? 'Shares a rough area' : 'Shares exact location');
   const roleName = { owner: 'Owner. ', admin: 'Admin. ', member: '' };
+  const home = circle.places.filter((p) => p.icon === 'home').map((p) => p.id);
 
   async function leave() {
     const alone = circle!.members.length === 1;
@@ -30,10 +34,16 @@ export default function CircleScreen() {
   }
 
   return (
-    <Page title={circle.name} action={admin ? <IconButton icon="edit" label="Rename circle" onPress={() => router.push({ pathname: '/circle/new', params: { rename: circle.id } })} /> : undefined}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 14, gap: 2 }}>
-        {circle.members.map((m) => <Door key={m.userId} name={m.name} color={m.color} light={describe(m, circle, now).light} size={50} />)}
-      </ScrollView>
+    <Page
+      title={`${circle.emoji} ${circle.name}`}
+      hero={
+        <Street
+          height={268 + inset.top} onAdd={() => router.push('/circle/invite')}
+          onPress={(id) => (id === me.userId ? router.push('/sharing') : router.push({ pathname: '/member/[id]', params: { id } }))}
+          people={circle.members.map((m) => ({ id: m.userId, name: m.name, color: m.color, sign: m.sign, light: describe(m, circle, now).light, atHome: !!m.placeId && home.includes(m.placeId) }))}
+        />
+      }
+      action={admin ? <IconButton icon="edit" label="Circle settings" onPress={() => router.push({ pathname: '/circle/new', params: { edit: circle.id } })} /> : undefined}>
       <Button label="Invite someone" icon="invite" onPress={() => router.push('/circle/invite')} />
 
       <Panel title="People" note={admin ? 'Tap someone to change what they can do or remove them.' : undefined}>
@@ -50,10 +60,14 @@ export default function CircleScreen() {
         ))}
       </Panel>
 
-      <Panel title="You">
+      <Panel title="Circles and settings">
+        <Row title="Your circles" subtitle={count === 1 ? 'You’re in 1. Create or join another' : `You’re in ${count}. Switch, create or join`} onPress={() => router.push('/circle/switch')} />
         <Row title="What this circle sees" subtitle={shares(me)} onPress={() => router.push('/sharing')} />
-        <Row title="Your name, number and door" onPress={() => router.push('/profile')} />
-        <Row title="Switch or add a circle" onPress={() => router.push('/circle/switch')} last />
+        <Row
+          title="Speed alerts" subtitle={circle.speedAlertKmh ? `Tells everyone when someone goes over ${formatSpeed(circle.speedAlertKmh / 3.6)}` : 'Off'}
+          onPress={admin ? () => router.push({ pathname: '/circle/new', params: { edit: circle.id } }) : undefined}
+        />
+        <Row title="Your name, number and door" onPress={() => router.push('/profile')} last />
       </Panel>
 
       <Panel>

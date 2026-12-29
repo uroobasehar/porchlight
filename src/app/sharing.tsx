@@ -23,7 +23,7 @@ export default function Sharing() {
   return (
     <Page title={`What ${circle.name} sees`} close="back">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <Door name={me.name} color={me.color} light={describe(me, circle, now).light} size={60} />
+        <Door name={me.name} color={me.color} sign={me.sign} light={describe(me, circle, now).light} size={60} />
         <Txt kind="heading" style={{ flex: 1 }}>
           {paused ? (me.pausedUntil ? `Paused until ${clock(me.pausedUntil)}` : 'Paused until you turn it back on') : me.approximate ? 'An area about 2 km wide' : 'Exactly where you are'}
         </Txt>
@@ -40,7 +40,7 @@ export default function Sharing() {
               options={[{ value: 'exact', label: 'Exact location' }, { value: 'rough', label: 'Rough area' }]}
               onChange={(v) => set(v === 'rough', false, null, v === 'rough' ? 'Sharing a rough area' : 'Sharing your exact location')}
             />
-            <Txt kind="small" muted>With a rough area, {circle.name} gets no speed, places or arrival alerts from you.</Txt>
+            <Txt kind="small" muted>With a rough area, {circle.name} gets no speed, drives, places or arrival alerts from you.</Txt>
           </View>
           <View style={{ gap: 8 }}>
             <Txt kind="heading">Pause sharing</Txt>
@@ -68,7 +68,7 @@ export default function Sharing() {
 
       <Panel title="Who can see you here">
         {circle.members.filter((m) => m.userId !== me.userId).map((m, i, all) => (
-          <Row key={m.userId} left={<Door name={m.name} color={m.color} size={27} />} title={m.name} last={i === all.length - 1} />
+          <Row key={m.userId} left={<Door name={m.name} color={m.color} sign={m.sign} size={27} />} title={m.name} last={i === all.length - 1} />
         ))}
         {circle.members.length === 1 && <Row title="Nobody yet" last />}
       </Panel>

@@ -54,7 +54,7 @@ export default function EditPlace() {
 
   return (
     <Page title={existing ? existing.name : 'Add a place'} close="close">
-      <View style={{ height: 260, borderRadius: 14, overflow: 'hidden', backgroundColor: c.sunken }}>
+      <View style={{ height: 280, borderRadius: 26, overflow: 'hidden', backgroundColor: c.sunken }}>
         <PlacePicker value={{ lat: draft.lat, lng: draft.lng }} radiusM={draft.radiusM} onChange={mayEdit ? patch : () => {}} />
       </View>
       {!mayEdit && <Txt muted>Only the person who added this place or a circle admin can change it.</Txt>}

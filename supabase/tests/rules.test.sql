@@ -9,7 +9,9 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
 end $$;
 create schema auth;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, encrypted_password text, raw_app_meta_data jsonb default '{}');
+create table auth.identities (provider text, user_id uuid references auth.users (id) on delete cascade);
+create table auth.sessions (id uuid default gen_random_uuid(), user_id uuid references auth.users (id) on delete cascade);
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth to authenticated, anon;
@@ -17,7 +19,7 @@ grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon, service_role;
 create publication supabase_realtime;
 
-\ir ../migrations/20260101000000_init.sql
+\ir ../migrations/20261229132426_porchlight_tables.sql
 
 -- Test helpers
 create schema t;
@@ -39,7 +41,7 @@ begin
   raise exception 'FAILED: % (should have been refused)', p_name;
 end $$;
 
-insert into auth.users values
+insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'nadia@x'), ('00000000-0000-0000-0000-00000000000b', 'omar@x'),
   ('00000000-0000-0000-0000-00000000000c', 'zoe@x'),   ('00000000-0000-0000-0000-00000000000d', 'outsider@x');
 \set nadia 'set request.jwt.claim.sub = ''00000000-0000-0000-0000-00000000000a'';'
@@ -147,6 +149,40 @@ select t.fails($$select public.ask_check_in(t.id('home'), t.id('out'))$$, 'canno
 :omar select public.check_in(t.id('home'), 'I''m safe');
 :zoe select t.ok((select status from public.member_states where user_id = t.id('omar')) = 'I''m safe', 'check-in reaches the circle');
 
+\echo '— Buzz'
+:nadia select public.send_buzz(t.id('home'), 'Dinner is ready');
+select public.send_buzz(t.id('home'), 'Call me', t.id('omar'));
+:omar select t.ok((select count(*) from public.events where kind = 'buzz') = 2, 'a circle buzz and a private buzz both arrive');
+:zoe select t.ok((select count(*) from public.events where kind = 'buzz') = 1, 'others see only the circle buzz');
+select t.fails($$select public.send_buzz(t.id('home'), '   ')$$, 'an empty buzz is refused');
+select t.fails($$select public.send_buzz(t.id('home'), 'Hi', t.id('out'))$$, 'cannot buzz someone outside the circle');
+select t.fails($$select public.send_buzz(t.id('friends'), 'Hi')$$, 'cannot buzz a circle you are not in');
+select t.fails($q$do $x$ begin for i in 1..11 loop perform public.send_buzz(t.id('home'), 'spam'); end loop; end $x$$q$, 'buzzing nonstop is refused');
+
+\echo '— Heading somewhere, drives and speed'
+reset role;
+update public.circles set speed_alert_kmh = 100 where id = t.id('home');
+update public.member_states set updated_at = now() - interval '58 minutes', place_id = null, lat = 51.60, lng = -0.1 where user_id = t.id('omar');
+delete from private.trips;
+set role authenticated;
+:omar select public.set_heading(t.id('home'), t.id('p_home'));
+:nadia select t.ok((select heading_place_id from public.member_states where user_id = t.id('omar') and circle_id = t.id('home')) = t.id('p_home'), 'the circle sees where someone is heading');
+select t.fails($$select public.set_heading(t.id('friends'), t.id('p_home'))$$, 'cannot head to another circle''s place');
+:omar select public.report_location(51.60, -0.1, 10, 20, 180, 0.9, false, now() - interval '50 minutes');
+select public.report_location(51.56, -0.1, 10, 31, 180, 0.9, false, now() - interval '47 minutes');
+select public.report_location(51.53, -0.1, 10, 32, 180, 0.9, false, now() - interval '44 minutes');
+select public.report_location(51.50, -0.1, 10, 0, 180, 0.9, false, now() - interval '41 minutes');
+:nadia select t.ok((select count(*) = 1 and bool_and(distance_m between 11000 and 11300 and to_place = 'Home' and round(top_speed) = 32) from public.drives), 'arriving saves one drive with distance, top speed and place');
+select t.ok((select count(*) from public.events where kind = 'speeding') = 1, 'going over the limit alerts once per drive');
+select t.ok((select heading_place_id is null from public.member_states where user_id = t.id('omar') and circle_id = t.id('home')), 'arriving clears the heading');
+:omar select public.report_location(51.55, -0.1, 10, 15, 0, 0.9, false, now() - interval '30 minutes');
+select public.report_location(51.57, -0.1, 10, 15, 0, 0.9, false, now() - interval '28 minutes');
+select public.report_location(51.57, -0.1, 10, 0, 0, 0.9, false, now() - interval '20 minutes');
+select t.ok((select count(*) from public.drives where circle_id = t.id('home')) = 2, 'a drive also ends after five minutes standing still');
+select t.ok((select count(*) from public.drives where circle_id = t.id('friends')) = 0, 'a circle with only a rough area gets no drives');
+:out select t.ok((select count(*) from public.drives) = 0, 'outsiders see no drives');
+select t.fails($$select * from private.trips$$, 'nobody can read a drive in progress');
+
 \echo '— Roles and leaving'
 :zoe select t.fails($$select public.remove_member(t.id('home'), t.id('omar'))$$, 'member cannot remove people');
 select t.fails($$select public.set_role(t.id('home'), t.id('zoe'), 'owner')$$, 'member cannot promote themselves');
@@ -170,6 +206,31 @@ reset role;
 select t.ok(not exists (select 1 from auth.users where id = t.id('omar')), 'deleting the account removes the user');
 select t.ok(not exists (select 1 from public.circles where id = t.id('friends')), 'and a circle only they were in');
 select t.ok(not exists (select 1 from public.events where actor_id = t.id('omar')), 'and their activity');
+
+\echo '— Sign-up safety'
+insert into auth.users (id, email, encrypted_password, raw_app_meta_data) values ('00000000-0000-0000-0000-00000000000e', 'e@x', 'hash', '{"email_unverified": true}');
+insert into t.ids(k, v) values ('eve', '00000000-0000-0000-0000-00000000000e');
+insert into auth.sessions (user_id) values (t.id('eve'));
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000e';
+insert into public.profiles (id, name) values (t.id('eve'), 'Eve');
+insert into t.ids(k, v) values ('eves', public.create_circle('Eve', '🎉'));
+select public.report_location(51.5, -0.1, 10);
+select t.fails($$select public.allow_signup('1.1.1.1')$$, 'the app cannot call server-only functions');
+select t.fails($$select * from public.claim_push(gen_random_uuid())$$, 'or claim notifications');
+reset role;
+insert into auth.identities values ('google', t.id('eve'));
+select t.ok((select encrypted_password = '' from auth.users where id = t.id('eve')), 'when Google proves who owns an address, the old password stops working');
+select t.ok((select count(*) from auth.sessions where user_id = t.id('eve')) = 0, 'old sessions end');
+select t.ok((select paused_at is not null from public.circle_members where user_id = t.id('eve')) and (select lat is null from public.member_states where user_id = t.id('eve')), 'and sharing waits for the owner');
+select t.ok((select bool_and(public.allow_signup('9.9.9.9')) from generate_series(1, 10)), 'ten sign-ups an hour from one address are fine');
+select t.ok(not public.allow_signup('9.9.9.9'), 'the eleventh is refused');
+insert into public.push_tokens (token, user_id, platform) values ('tok', t.id('eve'), 'android');
+insert into private.settings (push_url) values ('http://nowhere');
+insert into public.events (circle_id, kind, actor_id, actor_name) values (t.id('eves'), 'sos', t.id('eve'), 'Eve');
+select t.ok((select count(*) from public.events where kind = 'sos' and actor_id = t.id('eve')) = 1, 'a broken push sender never blocks an SOS');
+select t.ok((select count(*) from public.claim_push((select id from public.events where actor_id = t.id('eve') and kind = 'sos'))) = 1, 'an event is claimed for push once');
+select t.ok((select count(*) from public.claim_push((select id from public.events where actor_id = t.id('eve') and kind = 'sos'))) = 0, 'and only once');
 
 \echo '— Signed out'
 set role anon;

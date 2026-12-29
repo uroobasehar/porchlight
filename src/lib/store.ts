@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { handleNews, startFresh } from './alerts';
 import { createDemoBackend } from './backend/demo';
 import { createSupabaseBackend } from './backend/supabase';
 import type { Backend } from './backend/types';
 import { getAccess, startSharing, stopSharing, type LocationAccess } from './location-task';
 import { registerPhone, unregisterPhone } from './push';
 import { supabase } from './supabase';
-import type { Circle, Member, Snapshot } from './types';
+import type { Circle, CircleEvent, Member, Snapshot } from './types';
 
 export type Phase = 'loading' | 'signedOut' | 'needsProfile' | 'needsLocation' | 'ready';
 
@@ -24,6 +26,12 @@ type Store = {
   /** A code from an invite link, kept until the person has finished signing up. */
   pendingCode: string | null;
   toast: { text: string; bad: boolean; id: number } | null;
+  /** A buzz, SOS or check-in request that just came in. */
+  incoming: CircleEvent | null;
+  /** When each circle's buzz page was last open, for the unread count. */
+  buzzSeen: Record<string, string>;
+  /** Quick messages the person added themselves. */
+  myBuzzes: string[];
   question: (Question & { answer: (yes: boolean) => void }) | null;
 
   boot: () => void;
@@ -32,29 +40,44 @@ type Store = {
   finishSetup: () => Promise<void>;
   selectCircle: (id: string) => void;
   setPendingCode: (code: string | null) => void;
+  markBuzzSeen: (circleId: string) => void;
+  setMyBuzzes: (list: string[]) => void;
   say: (text: string, bad?: boolean) => void;
   ask: (q: Question) => Promise<boolean>;
   /** Runs one server call. Shows `done` if it worked, or the reason if it didn't. */
   run: <T>(fn: (b: Backend) => Promise<T>, done?: string) => Promise<{ ok: true; value: T } | { ok: false }>;
 };
 
-const empty: Snapshot = { me: null, circles: [], events: [], watches: [] };
+const empty: Snapshot = { me: null, circles: [], events: [], watches: [], drives: [] };
 let backend: Backend | null = null;
 let unsubscribe = () => {};
 let userId: string | null = null;
 let toastId = 0;
 
 export const useStore = create<Store>((set, get) => {
-  const show = (data: Snapshot) =>
+  const show = (data: Snapshot) => {
+    if (data.me) {
+      const place = (e: CircleEvent) => data.circles.find((c) => c.id === e.circleId)?.places.find((p) => p.name === e.placeName);
+      const wanted = data.events.slice(0, 30).filter((e) =>
+        e.kind === 'arrive' ? place(e)?.notifyArrive !== false : e.kind === 'leave' ? place(e)?.notifyLeave !== false : true);
+      void handleNews(
+        data.me.id, wanted,
+        (id) => data.circles.find((c) => c.id === id)?.name ?? 'Your circle',
+        (e) => set({ incoming: e }),
+      ).catch(() => {});
+    }
     set((s) => ({
       data,
       circleId: data.circles.some((c) => c.id === s.circleId) ? s.circleId : (data.circles[0]?.id ?? null),
     }));
+  };
 
   async function connect(next: Backend, demo: boolean) {
     unsubscribe();
     backend = next;
-    show(await next.load());
+    const first = await next.load();
+    if (first.me) await startFresh(first.me.id, first.events, demo).catch(() => {});
+    show(first);
     unsubscribe = next.subscribe(show);
     set({ demo });
     await advance();
@@ -64,6 +87,7 @@ export const useStore = create<Store>((set, get) => {
   async function advance() {
     const { data, demo } = get();
     if (!data.me) return set({ phase: 'needsProfile' });
+    await startFresh(data.me.id, data.events).catch(() => {});
     if (demo) return set({ phase: 'ready', access: 'always' });
     const access = await getAccess();
     if (access === 'unasked') return set({ phase: 'needsLocation', access });
@@ -77,7 +101,7 @@ export const useStore = create<Store>((set, get) => {
     unsubscribe = () => {};
     backend = null;
     userId = null;
-    set({ phase: 'signedOut', demo: false, data: empty, circleId: null });
+    set({ phase: 'signedOut', demo: false, data: empty, circleId: null, incoming: null });
   }
 
   return {
@@ -88,9 +112,16 @@ export const useStore = create<Store>((set, get) => {
     access: 'unasked',
     pendingCode: null,
     toast: null,
+    incoming: null,
+    buzzSeen: {},
+    myBuzzes: [],
     question: null,
 
     boot() {
+      AsyncStorage.multiGet(['buzz-seen', 'my-buzzes']).then((rows) => {
+        const [seen, mine] = rows.map(([, v]) => v);
+        set({ buzzSeen: seen ? JSON.parse(seen) : {}, myBuzzes: mine ? JSON.parse(mine) : [] });
+      }).catch(() => {});
       if (!supabase) return set({ phase: 'signedOut' });
       const db = supabase;
       db.auth.onAuthStateChange((_event, session) => {
@@ -128,6 +159,15 @@ export const useStore = create<Store>((set, get) => {
 
     selectCircle: (id) => set({ circleId: id }),
     setPendingCode: (pendingCode) => set({ pendingCode }),
+    markBuzzSeen(circleId) {
+      const buzzSeen = { ...get().buzzSeen, [circleId]: new Date().toISOString() };
+      set({ buzzSeen });
+      AsyncStorage.setItem('buzz-seen', JSON.stringify(buzzSeen)).catch(() => {});
+    },
+    setMyBuzzes(myBuzzes) {
+      set({ myBuzzes });
+      AsyncStorage.setItem('my-buzzes', JSON.stringify(myBuzzes)).catch(() => {});
+    },
     say(text, bad = false) { set({ toast: { text, bad, id: ++toastId } }); },
     ask: (q) => new Promise((resolve) => {
       set({ question: { ...q, answer: (yes) => { set({ question: null }); resolve(yes); } } });

@@ -24,10 +24,11 @@ export function toMetres(from: LatLng, p: LatLng): { x: number; y: number } {
 }
 
 const region = Intl.DateTimeFormat().resolvedOptions().locale.split('-').pop() ?? '';
-const miles = ['US', 'GB', 'LR', 'MM'].includes(region);
+export const miles = ['US', 'GB', 'LR', 'MM'].includes(region);
 
 export function formatDistance(m: number): string {
-  if (m < 950) return `${Math.max(50, Math.round(m / 50) * 50)} m`;
+  if (miles && m < 160) return `${Math.max(100, Math.round((m * 3.281) / 50) * 50)} ft`;
+  if (!miles && m < 950) return `${Math.max(50, Math.round(m / 50) * 50)} m`;
   const n = m / (miles ? 1609.34 : 1000);
   return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${miles ? 'mi' : 'km'}`;
 }

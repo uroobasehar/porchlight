@@ -9,11 +9,11 @@ export interface Backend {
   /** Calls back with a fresh snapshot whenever something changes. Returns a stop function. */
   subscribe(onChange: (next: Snapshot) => void): () => void;
 
-  saveProfile(p: { name: string; phone: string | null; color: string }): Promise<void>;
+  saveProfile(p: { name: string; phone: string | null; color: string; sign: string | null }): Promise<void>;
   deleteAccount(): Promise<void>;
 
-  createCircle(name: string): Promise<string>;
-  renameCircle(circleId: string, name: string): Promise<void>;
+  createCircle(name: string, emoji: string): Promise<string>;
+  updateCircle(circleId: string, c: { name: string; emoji: string; speedAlertKmh: number | null }): Promise<void>;
   createInvite(circleId: string): Promise<Invite>;
   revokeInvite(inviteId: string): Promise<void>;
   previewInvite(code: string): Promise<InvitePreview | null>;
@@ -26,6 +26,10 @@ export interface Backend {
   reportLocation(fix: Fix): Promise<void>;
   checkIn(circleId: string, status: string): Promise<void>;
   clearStatus(circleId: string): Promise<void>;
+  /** A short message that makes phones buzz. No target means the whole circle. */
+  sendBuzz(circleId: string, message: string, targetId: string | null): Promise<void>;
+  /** Shows the circle where you're heading. Null clears it. */
+  setHeading(circleId: string, placeId: string | null): Promise<void>;
   askCheckIn(circleId: string, userId: string): Promise<void>;
   startSos(circleId: string, at: { lat: number; lng: number } | null): Promise<void>;
   endSos(circleId: string): Promise<void>;

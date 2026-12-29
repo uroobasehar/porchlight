@@ -2,6 +2,8 @@ import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
+import { checkForNews } from './alerts';
+import { toEvent } from './backend/supabase';
 import { inExpoGo } from './env';
 import { supabase } from './supabase';
 
@@ -33,6 +35,8 @@ if (Platform.OS !== 'web' && !inExpoGo) {
     if (error || !latest) return;
     try {
       await report(latest);
+      const { data: auth } = (await supabase?.auth.getSession()) ?? {};
+      if (supabase && auth?.session) await checkForNews(supabase, auth.session.user.id, toEvent);
     } catch {
       // No signal. The next update carries a newer position, so this one can be dropped.
     }
@@ -82,7 +86,7 @@ export async function startSharing(): Promise<LocationAccess> {
       foregroundService: {
         notificationTitle: 'Your porch light is on',
         notificationBody: 'Sharing your location with your circles. Open the app to pause.',
-        notificationColor: '#1A2340',
+        notificationColor: '#14183A',
       },
     });
   }

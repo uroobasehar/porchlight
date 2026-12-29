@@ -44,11 +44,11 @@ export default function JoinCircle() {
       {invite && (
         <>
           <View style={{ gap: 10 }}>
-            <Txt kind="heading">{invite.circleName}</Txt>
+            <Txt kind="heading">{invite.circleEmoji} {invite.circleName}</Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               {invite.members.map((m, i) => (
                 <View key={i} style={{ alignItems: 'center', gap: 4, minWidth: 70 }}>
-                  <Door name={m.name} color={m.color} size={46} />
+                  <Door name={m.name} color={m.color} sign={m.sign} size={46} />
                   <Txt kind="small">{m.name}</Txt>
                 </View>
               ))}
@@ -59,7 +59,7 @@ export default function JoinCircle() {
           ) : (
             <>
               <Txt>
-                {invite.invitedBy ? `${invite.invitedBy} invited you. ` : ''}If you join, everyone above will see your exact location, battery level and phone number, and you’ll see theirs. You can switch to a rough area, pause, or leave at any time.
+                {invite.invitedBy ? `${invite.invitedBy} invited you. ` : ''}If you join, everyone above will see your exact location, drives, battery level and phone number, and you’ll see theirs. You can switch to a rough area, pause, or leave at any time.
               </Txt>
               <Button label={busy ? 'Joining' : `Join ${invite.circleName}`} onPress={join} disabled={busy} />
               <Button label="Not now" kind="quiet" onPress={goBack} />
