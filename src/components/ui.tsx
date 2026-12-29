@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import type { ReactNode, Ref } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
-  type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
+  type StyleProp, type TextProps, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BLOCK, BLOCK_INK, font, useColors, type BlockName } from '@/lib/theme';
@@ -182,7 +182,7 @@ export function Choice<T extends string>({ options, value, onChange, label }: {
   );
 }
 
-export function Field({ label, hint, style, ...rest }: TextInputProps & { label: string; hint?: string; ref?: Ref<TextInput> }) {
+export function Field({ label, hint, style, ...rest }: ComponentProps<typeof TextInput> & { label: string; hint?: string }) {
   const c = useColors();
   return (
     <View style={{ gap: 6 }}>

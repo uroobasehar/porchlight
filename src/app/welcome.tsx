@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Keyboard, View, type TextInput } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Street, useSky, type Neighbour } from '@/components/Street';
 import { Button, Choice, Field, Page, Txt } from '@/components/ui';
@@ -26,7 +26,7 @@ export default function Welcome() {
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
   const [lit, setLit] = useState(0);
   const live = useRef(true);
-  const passwordBox = useRef<TextInput>(null);
+  const passwordBox = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => () => { live.current = false; }, []);
 
   // The lights come on along the street, one house at a time.
