@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { REPLIES } from '@/lib/buzzes';
 import { useStore } from '@/lib/store';
@@ -71,6 +71,16 @@ export function Overlays() {
   const question = useStore((s) => s.question);
   const incoming = useStore((s) => (s.phase === 'ready' ? s.incoming : null));
 
+  // Messages sit above the keyboard, not behind it.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const subs = [
+      Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates.height)),
+      Keyboard.addListener('keyboardDidHide', () => setKeyboard(0)),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => useStore.setState((s) => (s.toast?.id === toast.id ? { toast: null } : {})), toast.bad ? 5000 : 2600);
@@ -81,7 +91,7 @@ export function Overlays() {
     <>
       {incoming && <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 8 }]}><Incoming key={incoming.id} e={incoming} /></View>}
       {toast && (
-        <View pointerEvents="none" style={[styles.toastWrap, { bottom: inset.bottom + 78 }]}>
+        <View pointerEvents="none" style={[styles.toastWrap, { bottom: inset.bottom + (keyboard ? keyboard + 70 : 78) }]}>
           <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.toast, { backgroundColor: toast.bad ? c.alarm : c.text }]}>
             <Txt kind="small" color={toast.bad ? c.onAlarm : c.surface} style={{ fontFamily: font.semibold }}>{toast.text}</Txt>
           </View>

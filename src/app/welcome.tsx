@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Keyboard, View, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Street, useSky, type Neighbour } from '@/components/Street';
 import { Button, Choice, Field, Page, Txt } from '@/components/ui';
@@ -26,6 +26,7 @@ export default function Welcome() {
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
   const [lit, setLit] = useState(0);
   const live = useRef(true);
+  const passwordBox = useRef<TextInput>(null);
   useEffect(() => () => { live.current = false; }, []);
 
   // The lights come on along the street, one house at a time.
@@ -36,6 +37,7 @@ export default function Welcome() {
   }, [lit]);
 
   async function go(kind: 'email' | 'google', work: () => Promise<string | null>) {
+    Keyboard.dismiss();
     setBusy(kind);
     const problem = await work();
     if (problem) say(problem, true);
@@ -66,11 +68,12 @@ export default function Welcome() {
             <Field
               label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address"
               autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress"
+              returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordBox.current?.focus()}
             />
             <Field
-              label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
+              ref={passwordBox} label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
               autoComplete={mode === 'new' ? 'new-password' : 'current-password'} textContentType={mode === 'new' ? 'newPassword' : 'password'}
-              hint={mode === 'new' ? 'At least 8 characters. Keep it somewhere safe.' : undefined} onSubmitEditing={submit}
+              hint={mode === 'new' ? 'At least 8 characters. Keep it somewhere safe.' : undefined} returnKeyType="go" onSubmitEditing={submit}
             />
             <Button
               label={busy === 'email' ? 'One moment' : mode === 'new' ? 'Create my account' : 'Sign in with email'}

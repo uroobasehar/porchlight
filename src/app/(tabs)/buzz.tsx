@@ -1,6 +1,6 @@
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Door } from '@/components/Door';
 import { Icon } from '@/components/Icon';
@@ -75,7 +75,7 @@ export default function BuzzScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={[styles.head, { paddingTop: inset.top + 14, backgroundColor: BLOCK.buzz }]}>
         <Txt kind="title" color={BLOCK_INK} style={{ paddingHorizontal: 20 }}>Buzz {who}</Txt>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pick}>

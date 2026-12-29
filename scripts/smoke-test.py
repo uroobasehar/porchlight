@@ -86,14 +86,18 @@ def tap_below(text, exact=False):
     tap(text, exact, seconds=5)
 
 
+def hide_keyboard():
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        back()
+
+
 def fill(label, value):
     x, y = wait(label, fields=True)
     adb('shell', 'input', 'tap', str(x), str(y))
     time.sleep(1)
     adb('shell', 'input', 'text', value)
     time.sleep(0.5)
-    adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE')  # hides the keyboard
-    time.sleep(1)
+    hide_keyboard()
 
 
 def friend(*args):
@@ -150,6 +154,9 @@ def live(package):
 
     tap_below('Continue with Google'), wait('switched on yet'), picture('google-off')
     time.sleep(5)
+    # The button has to stay reachable while the keyboard is open.
+    x, y = wait('Password', fields=True)
+    adb('shell', 'input', 'tap', str(x), str(y)), time.sleep(2), picture('keyboard'), hide_keyboard()
     fill('Email', email), fill('Password', password), picture('sign-up')
     tap_below('Create my account')
     wait('Which door is yours?', 60), fill('Name', 'Sam'), picture('door')
@@ -164,6 +171,10 @@ def live(package):
     tap('Call me')
     print('ok  ', until('The friend getting the position and buzz', lambda: friend('check', 'Call me'), 90))
     time.sleep(6), picture('real-circle')
+    tap('Buzz', exact=True)
+    x, y = wait('Your own message', fields=True)
+    adb('shell', 'input', 'tap', str(x), str(y)), time.sleep(2), adb('shell', 'input', 'text', 'Typed'), time.sleep(1), picture('typing')
+    hide_keyboard(), tap('Map', exact=True)
 
     friend('buzz', 'Hello-from-Robin')
     wait('Hello-from-Robin', 25), picture('real-buzz')

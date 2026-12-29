@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
@@ -182,7 +182,7 @@ export function Choice<T extends string>({ options, value, onChange, label }: {
   );
 }
 
-export function Field({ label, hint, style, ...rest }: TextInputProps & { label: string; hint?: string }) {
+export function Field({ label, hint, style, ...rest }: TextInputProps & { label: string; hint?: string; ref?: Ref<TextInput> }) {
   const c = useColors();
   return (
     <View style={{ gap: 6 }}>
@@ -230,7 +230,7 @@ export function Page({ title, close, children, footer, action, hero }: {
   const c = useColors();
   const inset = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: hero ? 0 : inset.top + 12, paddingBottom: inset.bottom + 28, paddingHorizontal: 20, gap: 20 }}>
