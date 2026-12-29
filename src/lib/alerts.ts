@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform, Vibration } from 'react-native';
-import { formatSpeed } from './geo';
+import { formatDistance, formatSpeed } from './geo';
 import { hasPush, notifications } from './push';
 import type { CircleEvent, EventKind } from './types';
 
@@ -15,7 +15,9 @@ import type { CircleEvent, EventKind } from './types';
  */
 
 const QUIET: EventKind[] = ['left', 'removed', 'paused', 'resumed'];
-const LOUD: EventKind[] = ['buzz', 'ask', 'sos'];
+const LOUD: EventKind[] = ['buzz', 'ask', 'sos', 'late', 'stopped', 'quiet'];
+/** These also get a banner while the app is open. */
+const BANNER: EventKind[] = [...LOUD, 'passed', 'nearly', 'arrive', 'watch_hit'];
 const done = new Set<string>();
 const key = (userId: string) => `alerts-seen:${userId}`;
 
@@ -31,7 +33,12 @@ export function alertText(e: CircleEvent, circleName: string): { title: string; 
     case 'arrive': return say(`${who} arrived at ${place}`);
     case 'leave': return say(`${who} left ${place}`);
     case 'watch_hit': return say(`${who} ${e.note === 'leave' ? 'left' : 'arrived at'} ${place}`);
-    case 'heading': return say(`${who} is on the way to ${place}`);
+    case 'heading': return say(e.placeName ? `${who} is on the way to ${place}` : `${who} has set off`);
+    case 'passed': return say(`${who} passed ${e.note}`);
+    case 'nearly': return say(`${who} is nearly at ${place}, ${formatDistance(Number(e.note))} to go`);
+    case 'late': return say(`${who} hasn’t reached ${e.placeName ?? 'the end of their trip'} yet, and said they would by now`);
+    case 'stopped': return say(`${who} has been stopped for 15 minutes on the way`);
+    case 'quiet': return say(`${who}’s phone hasn’t sent a location for 20 minutes, in the middle of a trip`);
     case 'speeding': return say(`${who} is driving at ${formatSpeed(Number(e.note) / 3.6)}`);
     case 'battery_low': return say(`${who}’s phone is low on battery`);
     case 'sos_end': return say(`${who} ended the SOS`);
@@ -79,9 +86,9 @@ export async function handleNews(
   await AsyncStorage.setItem(key(userId), fresh[fresh.length - 1]!.createdAt);
 
   if (AppState.currentState === 'active') {
-    const top = [...fresh].reverse().find((e) => e.kind === 'sos') ?? [...fresh].reverse().find((e) => LOUD.includes(e.kind));
+    const top = [...fresh].reverse().find((e) => e.kind === 'sos') ?? [...fresh].reverse().find((e) => LOUD.includes(e.kind)) ?? [...fresh].reverse().find((e) => BANNER.includes(e.kind));
     if (top) {
-      Vibration.vibrate(top.kind === 'sos' ? [0, 500, 150, 500, 150, 500] : [0, 90, 70, 160]);
+      Vibration.vibrate(top.kind === 'sos' ? [0, 500, 150, 500, 150, 500] : LOUD.includes(top.kind) ? [0, 90, 70, 160] : 90);
       banner(top);
     }
     return;

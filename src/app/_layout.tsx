@@ -69,7 +69,8 @@ export default function RootLayout() {
           <Stack.Screen name="circle/person" options={{ presentation: 'modal' }} />
           <Stack.Screen name="circle/invite" options={{ presentation: 'modal' }} />
           <Stack.Screen name="place/edit" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="heading" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="trip" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="checkpoint" options={{ presentation: 'modal' }} />
           <Stack.Screen name="check-in" options={{ presentation: 'modal' }} />
           <Stack.Screen name="sos" options={{ presentation: 'fullScreenModal' }} />
         </Stack.Protected>

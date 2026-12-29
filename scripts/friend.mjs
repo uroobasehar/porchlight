@@ -28,7 +28,7 @@ async function friend() {
   if (f.error) fail('sign in friend', f.error);
   return f;
 }
-const report = (db, lat, lng) => db.rpc('report_location', { p_lat: lat, p_lng: lng, p_accuracy: 10, p_speed: 0, p_battery: 0.72, p_charging: false });
+const report = (db, lat, lng, speed = 0) => db.rpc('report_location', { p_lat: lat, p_lng: lng, p_accuracy: 10, p_speed: speed, p_battery: 0.72, p_charging: false });
 
 const commands = {
   // Prints the invite code for the app to use.
@@ -57,6 +57,33 @@ const commands = {
     if (!buzzes.some((b) => b.note.includes(arg))) fail('check', `no buzz containing "${arg}"`);
     console.log(`position ${app.lat.toFixed(3)}, ${app.lng.toFixed(3)} and the buzz arrived`);
   },
+  // Drives past a checkpoint without ever reporting from close to it.
+  async drive() {
+    const { db } = await friend();
+    const [circle] = need('circles', await db.from('circles').select('id'));
+    need('checkpoint', await db.rpc('add_checkpoint', { p_circle: circle.id, p_name: arg, p_lat: 51.47, p_lng: -0.1432 }));
+    need('before', await report(db, 51.4672, -0.1432, 14));
+    need('after', await report(db, 51.4735, -0.1432, 14));
+  },
+  // Prints where the app user's checkpoint is.
+  async point() {
+    const { db, user } = await friend();
+    const [p] = need('checkpoints', await db.from('checkpoints').select('lat, lng, name').neq('user_id', user.id));
+    if (!p) fail('point', 'no checkpoint yet');
+    console.log(`${p.lat} ${p.lng} ${p.name}`);
+  },
+  async passed() {
+    const { db, user } = await friend();
+    const events = need('events', await db.from('events').select('note').eq('kind', 'passed').neq('actor_id', user.id));
+    if (!events.some((e) => e.note === arg)) fail('passed', `they haven't passed ${arg}`);
+    console.log('passed');
+  },
+  // Promises to be somewhere in five seconds, then doesn't turn up.
+  async late() {
+    const { db } = await friend();
+    const [circle] = need('circles', await db.from('circles').select('id'));
+    need('trip', await db.rpc('start_journey', { p_circle: circle.id, p_due_at: new Date(Date.now() + 5000).toISOString() }));
+  },
   async cleanup() {
     for (const who of ['app', 'friend']) {
       const { db, error } = await signIn(who);
@@ -67,6 +94,6 @@ const commands = {
   credentials() { console.log(`${email('app')} ${password}`); },
 };
 
-if (!commands[cmd]) fail('usage', 'friend.mjs setup | buzz <text> | check <text> | cleanup | credentials');
+if (!commands[cmd]) fail('usage', 'friend.mjs setup | buzz <text> | check <text> | drive <name> | point | passed <name> | late | cleanup | credentials');
 await commands[cmd]();
 process.exit(0);

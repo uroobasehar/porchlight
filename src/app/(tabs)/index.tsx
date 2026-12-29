@@ -9,9 +9,11 @@ import { Icon } from '@/components/Icon';
 import { LiveMap } from '@/components/LiveMap';
 import { NoCircle } from '@/components/NoCircle';
 import { Sheet } from '@/components/Sheet';
+import { inOrder } from '@/components/TripLine';
 import { Chip, IconButton, Notice, Tile, Txt } from '@/components/ui';
 import { QUICK_BUZZES } from '@/lib/buzzes';
-import { ago, describe, isPaused, openAsk } from '@/lib/describe';
+import { ago, clock, describe, isPaused, openAsk } from '@/lib/describe';
+import { distanceM, formatDistance } from '@/lib/geo';
 import { useCircle, useMe, useNow, useStore } from '@/lib/store';
 import { BLOCK, BLOCK_INK, font, useColors } from '@/lib/theme';
 
@@ -21,7 +23,7 @@ export default function MapScreen() {
   const circle = useCircle();
   const me = useMe();
   const now = useNow();
-  const { circles, events } = useStore((s) => s.data);
+  const { circles, events, checkpoints, journeys } = useStore((s) => s.data);
   const access = useStore((s) => s.access);
   const myBuzzes = useStore((s) => s.myBuzzes);
   const { run, selectCircle } = useStore.getState();
@@ -48,11 +50,20 @@ export default function MapScreen() {
   const ask = openAsk(events, circle.id, me.userId, now);
   const sharing = isPaused(me, now) ? 'Paused' : me.approximate ? 'Rough area' : 'My light';
   const banners = inTrouble.length || Number(!!ask || access === 'open' || access === 'denied');
+  const here = me.lat != null && me.lng != null ? { lat: me.lat, lng: me.lng } : null;
+  const flags = checkpoints
+    .filter((p) => p.circleId === circle.id && (p.armed || !p.passedAt || p.userId === me.userId))
+    .map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, done: !!p.passedAt && !p.armed, color: circle.members.find((m) => m.userId === p.userId)?.color ?? 'spruce' }));
+  const trip = journeys.find((j) => j.circleId === circle.id && j.userId === me.userId);
+  const goal = circle.places.find((p) => p.id === trip?.placeId);
+  const ahead = inOrder(checkpoints.filter((p) => p.circleId === circle.id && p.userId === me.userId && p.armed), here);
   const openMember = (id: string) => router.push({ pathname: '/member/[id]', params: { id } });
 
   return (
     <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-      <LiveMap people={people} places={circle.places} recentre={recentre} pad={{ top: inset.top + 66 + banners * 58, bottom: low }} onPressPerson={openMember} />
+      <LiveMap
+        flags={flags} onLongPress={(p) => router.push({ pathname: '/checkpoint', params: { lat: String(p.lat), lng: String(p.lng) } })}
+        people={people} places={circle.places} recentre={recentre} pad={{ top: inset.top + 66 + banners * 58, bottom: low }} onPressPerson={openMember} />
 
       <View pointerEvents="box-none" style={[styles.top, { paddingTop: inset.top + 10 }]}>
         <View style={styles.topRow}>
@@ -99,6 +110,7 @@ export default function MapScreen() {
       </View>
 
       <View style={[styles.locate, { bottom: low + 12 }]}>
+        <IconButton filled icon="flag" label="Add a checkpoint" onPress={() => router.push('/checkpoint')} />
         <IconButton filled icon="locate" label="Show everyone on the map" onPress={() => setRecentre((n) => n + 1)} />
       </View>
 
@@ -108,7 +120,7 @@ export default function MapScreen() {
           <View style={{ gap: 12, paddingBottom: 10 }}>
             <View style={styles.tiles}>
               <Tile icon="checkIn" label="Check in" block="checkIn" onPress={() => router.push('/check-in')} />
-              <Tile icon="directions" label="Set off" hint="Show where you’re heading" block="heading" onPress={() => router.push('/heading')} />
+              <Tile icon="directions" label={trip ? 'My trip' : 'Set off'} hint="Your destination and checkpoints" block="heading" onPress={() => router.push('/trip')} />
               <Tile icon={sharing === 'Paused' ? 'pause' : 'light'} label={sharing} hint="Choose what this circle sees" block="light" onPress={() => router.push('/sharing')} />
               <Tile icon="invite" label="Invite" block="invite" onPress={() => router.push('/circle/invite')} />
             </View>
@@ -122,6 +134,17 @@ export default function MapScreen() {
           </View>
         }>
         <View style={{ gap: 10, paddingTop: 2 }}>
+          {(trip || ahead.length > 0) && (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/trip')} style={({ pressed }) => [styles.trip, { opacity: pressed ? 0.8 : 1 }]}>
+              <Txt kind="heading" accessibilityRole="text" color={BLOCK_INK}>
+                {goal ? `To ${goal.name}${here ? `, ${formatDistance(distanceM(here, goal))} to go` : ''}` : trip ? 'You’re on a trip' : 'Checkpoints on'}
+              </Txt>
+              <Txt kind="small" color={BLOCK_INK} style={{ fontFamily: font.medium }}>
+                {ahead[0] ? `Next: ${ahead[0].name}${here ? `, ${formatDistance(distanceM(here, ahead[0]))}` : ''}${ahead.length > 1 ? `, then ${ahead.length - 1} more` : ''}` : 'No checkpoints ahead'}
+                {trip?.dueAt ? `. Due by ${clock(trip.dueAt)}` : ''}
+              </Txt>
+            </Pressable>
+          )}
           {members.map((m) => {
             const mine = m.userId === me.userId;
             const status = m.status && m.statusAt && now - Date.parse(m.statusAt) < 6 * 3600_000 ? m.status : null;
@@ -163,7 +186,8 @@ const styles = StyleSheet.create({
   add: { backgroundColor: BLOCK.invite, width: 46, paddingHorizontal: 0, justifyContent: 'center', flexShrink: 0 },
   sos: { height: 46, minWidth: 64, borderRadius: 23, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   lift: { boxShadow: '0 3px 12px rgba(16, 20, 60, 0.22)' },
-  locate: { position: 'absolute', right: 14 },
+  locate: { position: 'absolute', right: 14, gap: 10 },
+  trip: { borderRadius: 22, backgroundColor: BLOCK.heading, padding: 14, gap: 2 },
   tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
   card: { flexDirection: 'row', alignItems: 'center', borderRadius: 22, paddingRight: 12 },
   cardMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingLeft: 10 },

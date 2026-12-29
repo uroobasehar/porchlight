@@ -1,4 +1,4 @@
-import type { Fix, Invite, InvitePreview, PlaceDraft, Role, Snapshot, WatchKind } from '../types';
+import type { Fix, Invite, InvitePreview, JourneyPlan, PlaceDraft, Role, Snapshot, WatchKind } from '../types';
 
 /**
  * Everything the screens need from a server. There are two versions: `supabase.ts` is the real
@@ -28,8 +28,11 @@ export interface Backend {
   clearStatus(circleId: string): Promise<void>;
   /** A short message that makes phones buzz. No target means the whole circle. */
   sendBuzz(circleId: string, message: string, targetId: string | null): Promise<void>;
-  /** Shows the circle where you're heading. Null clears it. */
-  setHeading(circleId: string, placeId: string | null): Promise<void>;
+  /** Starts a trip, or changes the one under way. */
+  startJourney(circleId: string, plan: JourneyPlan): Promise<void>;
+  endJourney(circleId: string): Promise<void>;
+  addCheckpoint(circleId: string, c: { name: string; lat: number; lng: number; everyTime: boolean }): Promise<void>;
+  removeCheckpoint(id: string): Promise<void>;
   askCheckIn(circleId: string, userId: string): Promise<void>;
   startSos(circleId: string, at: { lat: number; lng: number } | null): Promise<void>;
   endSos(circleId: string): Promise<void>;

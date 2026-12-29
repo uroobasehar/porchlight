@@ -5,6 +5,7 @@ import { MAP_STYLE } from '@/lib/env';
 import { offset, type LatLng } from '@/lib/geo';
 import { font, useColors } from '@/lib/theme';
 import { Door } from './Door';
+import { Flag } from './Flag';
 import { Icon } from './Icon';
 import type { LiveMapProps, PlacePickerProps } from './map-types';
 import { Txt } from './ui';
@@ -33,7 +34,7 @@ function Discs({ id, shapes }: { id: string; shapes: GeoJSON.Feature[] }) {
 
 const base = { logo: false, compass: false, touchPitch: false, touchRotate: false } as const;
 
-export function NativeMap({ people, places, focusId, recentre = 0, pad, onPressPerson }: LiveMapProps) {
+export function NativeMap({ people, places, flags = [], focusId, recentre = 0, pad, onPressPerson, onLongPress }: LiveMapProps) {
   const c = useColors();
   const scheme = useColorScheme();
   const camera = useRef<CameraRef>(null);
@@ -74,6 +75,7 @@ export function NativeMap({ people, places, focusId, recentre = 0, pad, onPressP
       style={StyleSheet.absoluteFill}
       mapStyle={scheme === 'dark' ? MAP_STYLE.dark : MAP_STYLE.light}
       attributionPosition={{ bottom: pad.bottom + 6, left: 8 }}
+      onLongPress={({ nativeEvent: e }) => onLongPress?.({ lng: e.lngLat[0], lat: e.lngLat[1] })}
       onDidFinishLoadingMap={() => setReady(true)}>
       <Camera ref={camera} initialViewState={start ? { center: at(start), zoom: 13 } : { center: [0, 20], zoom: 1 }} />
       <Discs id="areas" shapes={shapes} />
@@ -83,6 +85,16 @@ export function NativeMap({ people, places, focusId, recentre = 0, pad, onPressP
             <Icon name={p.icon} size={13} color={c.text} />
             <Txt kind="small" style={styles.placeName}>{p.name}</Txt>
           </View>
+        </Marker>
+      ))}
+      {flags.map((f) => (
+        <Marker key={`flag-${f.id}`} id={`flag-${f.id}`} lngLat={at(f)} anchor="bottom">
+          <View pointerEvents="none" accessible accessibilityLabel={`Checkpoint ${f.name}${f.done ? ', passed' : ''}`}><Flag color={f.color} done={f.done} /></View>
+        </Marker>
+      ))}
+      {flags.map((f) => (
+        <Marker key={`flagname-${f.id}`} id={`flagname-${f.id}`} lngLat={at(f)} anchor="top">
+          <View pointerEvents="none" style={[styles.place, { backgroundColor: c.surface }]}><Txt kind="small" numberOfLines={1} style={[styles.placeName, { maxWidth: 120 }]}>{f.name}</Txt></View>
         </Marker>
       ))}
       {[...people].sort((a, b) => b.lat - a.lat).map((p) => (

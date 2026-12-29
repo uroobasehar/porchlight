@@ -30,7 +30,12 @@ function message(e: EventRow): string | null {
     case 'watch_hit': return e.note === 'leave' ? `${who} left ${place}` : `${who} arrived at ${place}`;
     case 'battery_low': return `${who}'s phone is low on battery`;
     case 'buzz': return `${who}: ${e.note}`;
-    case 'heading': return `${who} is on the way to ${place}`;
+    case 'heading': return e.place_name ? `${who} is on the way to ${place}` : `${who} has set off`;
+    case 'passed': return `${who} passed ${e.note}`;
+    case 'nearly': return `${who} is nearly at ${place}, about ${Math.max(1, Math.round(Number(e.note) / 1000))} km to go`;
+    case 'late': return `${who} hasn't reached ${e.place_name ?? 'the end of their trip'} yet, and said they would by now`;
+    case 'stopped': return `${who} has been stopped for 15 minutes on the way`;
+    case 'quiet': return `${who}'s phone hasn't sent a location for 20 minutes, in the middle of a trip`;
     case 'speeding': return `${who} is driving at ${e.note} km/h`;
     case 'sos': return `${who} needs help. Open to see where they are.`;
     case 'sos_end': return `${who} ended the SOS`;
@@ -76,7 +81,7 @@ export default {
     if (!tokens?.length) return new Response('no phones');
 
     const sos = e.kind === 'sos';
-    const loud = sos || e.kind === 'buzz' || e.kind === 'ask';
+    const loud = sos || ['buzz', 'ask', 'late', 'stopped', 'quiet'].includes(e.kind);
     const messages = tokens.map(({ token }) => ({
       to: token,
       title: sos ? `SOS from ${e.actor_name}` : circle?.name,

@@ -33,6 +33,8 @@ function byDay<T>(items: T[], when: (x: T) => string, now: number): { name: stri
 const MARK: Partial<Record<CircleEvent['kind'], { icon: IconName; color: string }>> = {
   arrive: { icon: 'pin', color: BLOCK.checkIn }, leave: { icon: 'leave', color: BLOCK.heading }, heading: { icon: 'directions', color: BLOCK.heading },
   check_in: { icon: 'checkIn', color: BLOCK.checkIn }, buzz: { icon: 'buzz', color: BLOCK.buzz }, ask: { icon: 'ask', color: BLOCK.buzz },
+  passed: { icon: 'flag', color: BLOCK.heading }, nearly: { icon: 'pin', color: BLOCK.checkIn }, late: { icon: 'timer', color: '#FF8391' },
+  stopped: { icon: 'pause', color: BLOCK.invite }, quiet: { icon: 'warning', color: BLOCK.invite },
   battery_low: { icon: 'battery', color: BLOCK.invite }, speeding: { icon: 'gauge', color: BLOCK.invite }, joined: { icon: 'invite', color: BLOCK.invite },
   sos: { icon: 'warning', color: '#FF8391' }, paused: { icon: 'pause', color: BLOCK.light }, resumed: { icon: 'light', color: BLOCK.light }, watch_hit: { icon: 'bell', color: BLOCK.light },
 };

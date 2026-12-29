@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { alertText } from '@/lib/alerts';
 import { REPLIES } from '@/lib/buzzes';
 import { useStore } from '@/lib/store';
 import { BLOCK, BLOCK_INK, font, useColors } from '@/lib/theme';
@@ -19,7 +20,7 @@ function Incoming({ e }: { e: CircleEvent }) {
 
   useEffect(() => {
     Animated.spring(slide, { toValue: 0, useNativeDriver: false, bounciness: 9, speed: 14 }).start();
-    if (e.kind === 'sos') return; // An SOS stays until someone deals with it.
+    if (e.kind === 'sos' || worry) return; // These stay until someone deals with it.
     const t = setTimeout(close, 9000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once for each event
@@ -28,18 +29,19 @@ function Incoming({ e }: { e: CircleEvent }) {
   const from = circle?.members.find((m) => m.userId === e.actorId);
   const sos = e.kind === 'sos';
   const ink = sos ? '#FFFFFF' : BLOCK_INK;
-  const title = sos ? `SOS from ${e.actorName}` : e.kind === 'ask' ? `${e.actorName} asks` : `${e.actorName} buzzed ${e.targetId ? 'you' : (circle?.name ?? 'your circle')}`;
-  const body = sos ? 'They need help. See where they are.' : e.kind === 'ask' ? 'Can you check in?' : (e.note ?? '');
+  const worry = ['late', 'stopped', 'quiet'].includes(e.kind);
+  const fill = sos ? c.alarm : worry ? BLOCK.invite : e.kind === 'buzz' || e.kind === 'ask' ? BLOCK.buzz : BLOCK.heading;
+  const { title, body } = e.kind === 'ask' ? { title: `${e.actorName} asks`, body: 'Can you check in?' } : alertText(e, circle?.name ?? 'your circle');
   const open = () => {
     close();
     selectCircle(e.circleId);
-    if (sos && e.actorId) router.push({ pathname: '/member/[id]', params: { id: e.actorId } });
+    if (e.kind !== 'buzz' && e.kind !== 'ask' && e.actorId) router.push({ pathname: '/member/[id]', params: { id: e.actorId } });
     else router.push(e.kind === 'ask' ? '/check-in' : '/buzz');
   };
   const reply = (text: string) => { close(); void run((b) => b.sendBuzz(e.circleId, text, e.targetId ? e.actorId : null), 'Sent'); };
 
   return (
-    <Animated.View accessibilityLiveRegion="assertive" style={[styles.incoming, { backgroundColor: sos ? c.alarm : BLOCK.buzz, transform: [{ translateY: slide }] }]}>
+    <Animated.View accessibilityLiveRegion="assertive" style={[styles.incoming, { backgroundColor: fill, transform: [{ translateY: slide }] }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${body}. Open`} onPress={open} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Door name={e.actorName} color={from?.color ?? 'spruce'} sign={from?.sign} light={sos ? 'sos' : undefined} size={36} pop />

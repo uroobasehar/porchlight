@@ -89,7 +89,12 @@ export function eventText(e: CircleEvent, myId: string, nameOf: (id: string | nu
       const to = e.targetId ? (mine ? ` to ${nameOf(e.targetId)}` : ' to you') : '';
       return `${who}${to}: ${e.note}`;
     }
-    case 'heading': return `${who} set off for ${place}`;
+    case 'heading': return e.placeName ? `${who} set off for ${place}` : `${who} set off`;
+    case 'passed': return `${who} passed ${e.note}`;
+    case 'nearly': return `${who} ${mine ? 'were' : 'was'} nearly at ${place}, ${formatDistance(Number(e.note))} to go`;
+    case 'late': return mine ? `Your circle was told you’re late${e.placeName ? ` for ${place}` : ''}` : `${who} hadn’t reached ${e.placeName ?? 'the end of the trip'} in time`;
+    case 'stopped': return `${who} stopped for 15 minutes on the way`;
+    case 'quiet': return `${mine ? 'Your' : `${who}’s`} phone went quiet for 20 minutes on a trip`;
     case 'speeding': return `${who} drove at ${formatSpeed(Number(e.note) / 3.6)}`;
     case 'sos': return `${who} sent an SOS`;
     case 'sos_end': return `${who} ended the SOS`;

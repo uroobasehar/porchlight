@@ -7,7 +7,10 @@ export type MapPerson = LatLng & {
 };
 export type MapPlace = LatLng & { id: string; name: string; radiusM: number; icon: PlaceIcon };
 
+export type MapFlag = LatLng & { id: string; name: string; color: string; done: boolean };
+
 export type LiveMapProps = {
+  flags?: MapFlag[];
   people: MapPerson[];
   places: MapPlace[];
   /** Follow this person. When null, the map fits everyone. */
@@ -17,6 +20,8 @@ export type LiveMapProps = {
   /** Space covered by panels, so people aren't hidden behind them. */
   pad: { top: number; bottom: number };
   onPressPerson?: (id: string) => void;
+  /** Real map only. */
+  onLongPress?: (p: LatLng) => void;
 };
 
 export type PlacePickerProps = { value: LatLng; radiusM: number; onChange: (p: LatLng) => void };

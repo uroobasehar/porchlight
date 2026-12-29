@@ -74,7 +74,38 @@ export type Drive = {
 export type EventKind =
   | 'joined' | 'left' | 'removed' | 'arrive' | 'leave' | 'check_in' | 'ask'
   | 'watch_hit' | 'paused' | 'resumed' | 'battery_low' | 'sos' | 'sos_end'
-  | 'buzz' | 'heading' | 'speeding';
+  | 'buzz' | 'heading' | 'speeding'
+  | 'passed' | 'nearly' | 'late' | 'stopped' | 'quiet';
+
+/** A point on the way. The circle is told when its owner goes past. */
+export type Checkpoint = {
+  id: string;
+  circleId: string;
+  userId: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radiusM: number;
+  everyTime: boolean;
+  /** Off while someone is still standing on it, or once it has been passed. */
+  armed: boolean;
+  passedAt: string | null;
+};
+
+/** A trip that's under way. */
+export type Journey = {
+  circleId: string;
+  userId: string;
+  placeId: string | null;
+  /** Tell the circle at this many metres from the end. Null is off. */
+  nearM: number | null;
+  dueAt: string | null;
+  /** Tell the circle about long stops, or a phone that goes quiet. */
+  watch: boolean;
+  startedAt: string;
+};
+
+export type JourneyPlan = Pick<Journey, 'placeId' | 'nearM' | 'dueAt' | 'watch'>;
 
 export type CircleEvent = {
   id: string;
@@ -108,6 +139,8 @@ export type Snapshot = {
   events: CircleEvent[];
   watches: Watch[];
   drives: Drive[];
+  checkpoints: Checkpoint[];
+  journeys: Journey[];
 };
 
 export type Fix = {

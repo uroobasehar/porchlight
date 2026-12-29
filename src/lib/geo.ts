@@ -10,6 +10,17 @@ export function distanceM(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** How far `p` is from the straight line between `a` and `b`. The server does the same sum. */
+export function segmentDistanceM(a: LatLng, b: LatLng, p: LatLng): number {
+  const s = toMetres(p, a);
+  const e = toMetres(p, b);
+  const dx = e.x - s.x;
+  const dy = e.y - s.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(s.x * dx + s.y * dy) / len2));
+  return Math.hypot(s.x + t * dx, s.y + t * dy);
+}
+
 /** Moves a point by metres east (x) and north (y). */
 export function offset(from: LatLng, x: number, y: number): LatLng {
   return {

@@ -1,10 +1,12 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { checkForNews } from './alerts';
 import { toEvent } from './backend/supabase';
 import { inExpoGo } from './env';
+import { distanceM } from './geo';
 import { supabase } from './supabase';
 
 const TASK = 'porchlight-location';
@@ -64,31 +66,54 @@ export async function requestAccess(): Promise<LocationAccess> {
 
 let watching: Location.LocationSubscription | null = null;
 
+/**
+ * Two speeds. Normal reports about once a minute and goes easy on the battery. On a trip it uses GPS
+ * and reports about every ten seconds, so a checkpoint isn't noticed a kilometre too late.
+ */
+const PACE = 'location-pace';
+let fast: boolean | null = null;
+
+const options = (trip: boolean): Location.LocationTaskOptions => ({
+  accuracy: trip ? Location.Accuracy.High : Location.Accuracy.Balanced,
+  // Android reports on a timer, so a phone sitting still keeps its light on.
+  // iOS reports on movement, which is kinder to its battery.
+  timeInterval: trip ? 10_000 : 60_000,
+  distanceInterval: Platform.OS === 'ios' ? (trip ? 15 : 30) : 0,
+  pausesUpdatesAutomatically: false,
+  showsBackgroundLocationIndicator: true,
+  foregroundService: {
+    notificationTitle: trip ? 'You’re on a trip' : 'Your porch light is on',
+    notificationBody: 'Sharing your location with your circles. Open the app to pause.',
+    notificationColor: '#14183A',
+  },
+});
+
+export async function setPace(trip: boolean): Promise<void> {
+  if (Platform.OS === 'web' || inExpoGo) return;
+  fast ??= (await AsyncStorage.getItem(PACE)) === 'trip';
+  // Android only allows this change while the app is open. The store asks again when it is.
+  if (fast === trip || AppState.currentState !== 'active') return;
+  fast = trip;
+  await AsyncStorage.setItem(PACE, trip ? 'trip' : 'normal');
+  watching?.remove();
+  watching = null;
+  if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.startLocationUpdatesAsync(TASK, options(trip));
+  await startSharing();
+}
+
 export async function startSharing(): Promise<LocationAccess> {
   const access = await getAccess();
   if (access !== 'open' && access !== 'always') return access;
 
+  fast ??= (await AsyncStorage.getItem(PACE)) === 'trip';
   // Finer updates while the app is open.
   watching ??= await Location.watchPositionAsync(
-    { accuracy: Location.Accuracy.High, timeInterval: 15_000, distanceInterval: 10 },
+    { accuracy: Location.Accuracy.High, timeInterval: fast ? 5_000 : 15_000, distanceInterval: fast ? 5 : 10 },
     (loc) => { void report(loc).catch(() => {}); },
   );
 
   if (access === 'always' && !(await Location.hasStartedLocationUpdatesAsync(TASK))) {
-    await Location.startLocationUpdatesAsync(TASK, {
-      accuracy: Location.Accuracy.Balanced,
-      // Android reports on a timer, so a phone sitting still keeps its light on.
-      // iOS reports on movement, which is kinder to its battery.
-      timeInterval: 60_000,
-      distanceInterval: Platform.OS === 'ios' ? 30 : 0,
-      pausesUpdatesAutomatically: false,
-      showsBackgroundLocationIndicator: true,
-      foregroundService: {
-        notificationTitle: 'Your porch light is on',
-        notificationBody: 'Sharing your location with your circles. Open the app to pause.',
-        notificationColor: '#14183A',
-      },
-    });
+    await Location.startLocationUpdatesAsync(TASK, options(fast));
   }
   return access;
 }
@@ -108,6 +133,31 @@ export async function whereAmI(): Promise<{ lat: number; lng: number } | null> {
     const giveUp = new Promise<null>((done) => setTimeout(() => done(null), 5000));
     const loc = (await Promise.race([fresh, giveUp])) ?? (await Location.getLastKnownPositionAsync());
     return loc ? { lat: loc.coords.latitude, lng: loc.coords.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Turns "Kalar Kahar" into spots on the map, nearest first. Uses the phone's own address lookup. */
+export async function findSpots(text: string, near: { lat: number; lng: number } | null): Promise<{ name: string; lat: number; lng: number }[]> {
+  const hits = (await Location.geocodeAsync(text)).slice(0, 5);
+  const named = await Promise.all(hits.map(async (h) => {
+    const spot = { lat: h.latitude, lng: h.longitude };
+    return { ...spot, name: (await nameOfSpot(spot, true)) ?? text };
+  }));
+  return near ? named.sort((a, b) => distanceM(near, a) - distanceM(near, b)) : named;
+}
+
+/** A short name for a spot, such as its road. Null if the phone doesn't know. */
+export async function nameOfSpot(p: { lat: number; lng: number }, long = false): Promise<string | null> {
+  try {
+    if (Platform.OS === 'web') return null;
+    const [a] = await Location.reverseGeocodeAsync({ latitude: p.lat, longitude: p.lng });
+    if (!a) return null;
+    const plain = a.name && !/^[\d\s\-+,/]*$/.test(a.name) && !a.name.includes('+') ? a.name : null;
+    const short = a.street ?? plain ?? a.district ?? a.city;
+    if (!long) return short;
+    return [...new Set([plain ?? a.street, a.district, a.city].filter(Boolean))].slice(0, 3).join(', ') || null;
   } catch {
     return null;
   }

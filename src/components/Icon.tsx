@@ -11,10 +11,13 @@ import Down from 'lucide-react-native/icons/chevron-down';
 import Next from 'lucide-react-native/icons/chevron-right';
 import Copy from 'lucide-react-native/icons/copy';
 import Gym from 'lucide-react-native/icons/dumbbell';
+import FlagIcon from 'lucide-react-native/icons/flag';
 import Gauge from 'lucide-react-native/icons/gauge';
 import Light from 'lucide-react-native/icons/lamp';
 import Mail from 'lucide-react-native/icons/mail';
+import Search from 'lucide-react-native/icons/search';
 import Send from 'lucide-react-native/icons/send-horizontal';
+import Timer from 'lucide-react-native/icons/timer';
 import Buzz from 'lucide-react-native/icons/vibrate';
 import Eye from 'lucide-react-native/icons/eye';
 import Home from 'lucide-react-native/icons/house';
@@ -46,7 +49,7 @@ const icons = {
   leave: Leave, map: MapIcon, pin: Pin, message: Message, text: Text, directions: Directions, pause: Pause,
   edit: Edit, phone: Phone, plus: Plus, school: School, share: Share, shop: Shop, ticket: Ticket,
   trash: Trash, park: Park, warning: Warning, invite: Invite, people: People, close: Close,
-  car: Car, gauge: Gauge, light: Light, mail: Mail, send: Send, buzz: Buzz,
+  car: Car, gauge: Gauge, light: Light, mail: Mail, send: Send, buzz: Buzz, flag: FlagIcon, search: Search, timer: Timer,
 };
 
 export type IconName = keyof typeof icons;

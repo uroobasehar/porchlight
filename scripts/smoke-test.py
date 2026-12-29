@@ -115,12 +115,17 @@ def friend(*args):
     return p.stdout.decode().strip()
 
 
-def until(what, attempt, seconds):
+def move(lat, lng):
+    adb('emu', 'geo', 'fix', f'{lng:.6f}', f'{lat:.6f}')
+
+
+def until(what, attempt, seconds, at=None):
     """Keeps moving the phone a little, and trying, until `attempt` works."""
     end, last, n = time.time() + seconds, '', 0
     while time.time() < end:
         n += 1
-        adb('emu', 'geo', 'fix', f'{-0.1489 + n * 0.0001:.4f}', '51.4531', check=False)
+        lat, lng = at or (51.4531, -0.1489)
+        move(lat, lng + n * 0.0001)
         try:
             result = attempt()
             if result:
@@ -139,7 +144,8 @@ def demo():
     wait('Nadia'), wait('Walking'), time.sleep(8), picture('map')
     tap('Hey!'), wait('buzzed Family'), picture('buzz-arrives'), tap('Dismiss')
     tap('Buzz', exact=True), wait('Buzz Family'), picture('buzz')
-    tap('Map', exact=True), tap('Set off'), wait('Where are you off to?'), picture('set-off'), back()
+    tap('Map', exact=True), tap('Set off'), wait('Where are you off to?'), picture('trip')
+    tap('Add a checkpoint'), wait('Drop a point'), time.sleep(4), picture('checkpoint'), back(), back()
     tap('Invite', exact=True), wait('Send invite'), picture('invite'), back()
     tap('Show the whole list'), picture('list'), tap('On the way to Home'), wait('Directions'), time.sleep(4), picture('member'), back()
     tap('Show more of the map')
@@ -184,6 +190,20 @@ def live(package):
     adb('shell', 'input', 'tap', str(x), str(y)), time.sleep(2), adb('shell', 'input', 'text', 'Typed'), time.sleep(1), picture('typing')
     hide_keyboard(), tap('Map', exact=True)
 
+    # A checkpoint, set in the app. The phone then jumps from one side of it to the other, as if on a fast road.
+    tap('Add a checkpoint'), wait('Drop a point'), fill('Name', 'Bridge'), time.sleep(2), picture('real-checkpoint')
+    tap_below('Add checkpoint', exact=True), wait('Checkpoints on', 30), picture('checkpoint-on')
+    lat, lng, _name = until('The checkpoint reaching the server', lambda: friend('point'), 60).split(' ')
+    lat, lng = float(lat), float(lng)
+    for _ in range(4):
+        move(lat, lng - 0.008), time.sleep(6)
+    until('The friend hearing about the checkpoint', lambda: friend('passed', 'Bridge'), 90, at=(lat, lng + 0.008))
+    print('ok  driving past a checkpoint tells the other person')
+    friend('drive', 'Toll-plaza')
+    wait('Robin passed Toll-plaza', 25), picture('friend-passed')
+    print('ok  and the app shows it when the other person passes theirs')
+    tap('Dismiss')
+
     friend('buzz', 'Hello-from-Robin')
     wait('Hello-from-Robin', 25), picture('real-buzz')
     print('ok  a buzz shows up while the app is open')
@@ -194,7 +214,10 @@ def live(package):
     friend('buzz', 'Second-buzz')
     until('A notification just after leaving the app', notified('Second-buzz'), 150)
     print('ok  a buzz becomes a notification when the app is in the background')
-    time.sleep(100)
+    friend('late')
+    until('The late alert', notified('reached the end of their trip'), 240)
+    print('ok  a trip that runs late raises the alarm by itself')
+    time.sleep(60)
     friend('buzz', 'Third-buzz')
     start = time.time()
     until('A notification after two minutes in the background', notified('Third-buzz'), 240)

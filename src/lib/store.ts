@@ -5,7 +5,7 @@ import { handleNews, startFresh } from './alerts';
 import { createDemoBackend } from './backend/demo';
 import { createSupabaseBackend } from './backend/supabase';
 import type { Backend } from './backend/types';
-import { getAccess, startSharing, stopSharing, type LocationAccess } from './location-task';
+import { getAccess, setPace, startSharing, stopSharing, type LocationAccess } from './location-task';
 import { registerPhone, unregisterPhone } from './push';
 import { supabase } from './supabase';
 import type { Circle, CircleEvent, Member, Snapshot } from './types';
@@ -52,7 +52,7 @@ type Store = {
   run: <T>(fn: (b: Backend) => Promise<T>, done?: string) => Promise<{ ok: true; value: T } | { ok: false }>;
 };
 
-const empty: Snapshot = { me: null, circles: [], events: [], watches: [], drives: [] };
+const empty: Snapshot = { me: null, circles: [], events: [], watches: [], drives: [], checkpoints: [], journeys: [] };
 let backend: Backend | null = null;
 let unsubscribe = () => {};
 let userId: string | null = null;
@@ -61,6 +61,11 @@ let toastId = 0;
 export const useStore = create<Store>((set, get) => {
   const show = (data: Snapshot) => {
     if (data.me) {
+      const id = data.me.id;
+      // Report more often while there's something on the road to catch.
+      if (!get().demo && id === userId) {
+        void setPace(data.journeys.some((j) => j.userId === id) || data.checkpoints.some((p) => p.userId === id && p.armed && !p.everyTime)).catch(() => {});
+      }
       const place = (e: CircleEvent) => data.circles.find((c) => c.id === e.circleId)?.places.find((p) => p.name === e.placeName);
       const wanted = data.events.slice(0, 30).filter((e) =>
         e.kind === 'arrive' ? place(e)?.notifyArrive !== false : e.kind === 'leave' ? place(e)?.notifyLeave !== false : true);

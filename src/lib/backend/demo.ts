@@ -1,6 +1,6 @@
 import { at, DRIVE, SPOTS, WALK, type Pt } from '../demo-town';
-import { distanceM } from '../geo';
-import type { Circle, CircleEvent, Drive, EventKind, Member, Profile, Snapshot } from '../types';
+import { distanceM, segmentDistanceM } from '../geo';
+import type { Checkpoint, Circle, CircleEvent, Drive, EventKind, Member, Profile, Snapshot } from '../types';
 import type { Backend } from './types';
 
 const ME = 'me';
@@ -93,7 +93,14 @@ export function createDemoBackend(): Backend {
     pastDrive('omar', 29, 17, 7.4, 64, 'Home', 'The office'), pastDrive('grandad', 50, 12, 3.1, 46, null, null),
     pastDrive('omar', 76, 44, 38.9, 109, 'Home', null), pastDrive('nadia', 98, 19, 9.8, 71, null, 'Home'),
   ];
-  const db: Snapshot = { me, circles: [family, friends], events: [], watches: [], drives };
+  const point = (circleId: string, userId: string, name: string, p: Pt, passedAt: string | null = null): Checkpoint => ({
+    id: newId(), circleId, userId, name, ...at(p), radiusM: 60, everyTime: false, armed: !passedAt, passedAt,
+  });
+  const db: Snapshot = {
+    me, circles: [family, friends], events: [], watches: [], drives,
+    checkpoints: [point(FAMILY, 'omar', 'Fuel station', [900, -370], minAgo(3)), point(FAMILY, 'omar', 'Station corner', [650, 170]), point(FAMILY, 'omar', 'Mill Road shops', [60, 250])],
+    journeys: [{ circleId: FAMILY, userId: 'omar', placeId: 'p-home', nearM: 1000, dueAt: minAgo(-25), watch: true, startedAt: minAgo(5) }],
+  };
   function nameOf(id: string) {
     return db.circles.flatMap((c) => c.members).find((m) => m.userId === id)?.name ?? 'Someone';
   }
@@ -101,6 +108,7 @@ export function createDemoBackend(): Backend {
   db.events = [
     event(FAMILY, 'buzz', 'nadia', 3, { note: '🍽️ Dinner at 7!' }),
     event(FAMILY, 'ask', 'nadia', 4, { targetId: ME }),
+    event(FAMILY, 'passed', 'omar', 3, { note: 'Fuel station' }),
     event(FAMILY, 'heading', 'omar', 5, { placeName: 'Home' }),
     event(FAMILY, 'leave', 'omar', 5, { placeName: 'The office' }),
     event(FAMILY, 'battery_low', 'zoe', 14),
@@ -139,13 +147,32 @@ export function createDemoBackend(): Backend {
   const walk = walker(WALK);
   const walkOnBike = walker([[700, 800], [675, 550], [1120, 575], [1340, 750], [1120, 575], [675, 550]]);
 
-  /** The same place rules as the server, in short form. */
+  function endTrip(cid: string, uid: string) {
+    Object.assign(member(cid, uid), { headingPlaceId: null, headingSince: null });
+    db.journeys = db.journeys.filter((j) => !(j.circleId === cid && j.userId === uid));
+    db.checkpoints = db.checkpoints.filter((p) => !(p.circleId === cid && p.userId === uid && p.passedAt && !p.everyTime));
+  }
+
+  /** The same place, checkpoint and trip rules as the server, in short form. */
   function move(cid: string, uid: string, p: Pt, speed: number) {
     const c = db.circles.find((x) => x.id === cid);
     const m = c?.members.find((x) => x.userId === uid);
     if (!c || !m || m.pausedAt || (m.approximate && !m.sosSince)) return;
     const here = at(p);
     const now = new Date().toISOString();
+    const was = m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : here;
+    for (const p of db.checkpoints.filter((x) => x.circleId === cid && x.userId === uid)) {
+      if (p.armed && segmentDistanceM(was, here, p) <= p.radiusM) {
+        Object.assign(p, { armed: false, passedAt: now });
+        log(cid, 'passed', uid, { note: p.name });
+      } else if (!p.armed && (p.everyTime || !p.passedAt) && distanceM(here, p) > p.radiusM + 200) p.armed = true;
+    }
+    const trip = db.journeys.find((j) => j.circleId === cid && j.userId === uid);
+    const goal = c.places.find((p) => p.id === trip?.placeId);
+    if (trip?.nearM && goal && distanceM(here, goal) <= trip.nearM) {
+      log(cid, 'nearly', uid, { placeName: goal.name, note: String(Math.round(distanceM(here, goal))) });
+      trip.nearM = null;
+    }
     const inside = c.places.find((pl) => distanceM(here, pl) <= pl.radiusM);
     if ((inside?.id ?? null) !== m.placeId) {
       const old = c.places.find((pl) => pl.id === m.placeId);
@@ -157,7 +184,7 @@ export function createDemoBackend(): Backend {
           db.watches = db.watches.filter((x) => x !== w);
         }
       }
-      if (inside && m.headingPlaceId === inside.id) Object.assign(m, { headingPlaceId: null, headingSince: null });
+      if (inside && m.headingPlaceId === inside.id) endTrip(cid, uid);
       m.placeId = inside?.id ?? null;
       m.placeSince = inside ? now : null;
     }
@@ -197,7 +224,7 @@ export function createDemoBackend(): Backend {
       for (const c of db.circles) Object.assign(member(c.id, ME), p);
       emit();
     },
-    async deleteAccount() { db.circles = []; db.events = []; db.watches = []; db.drives = []; },
+    async deleteAccount() { db.circles = []; db.events = []; db.watches = []; db.drives = []; db.checkpoints = []; db.journeys = []; },
 
     async createCircle(name, emoji) {
       const id = newId();
@@ -264,8 +291,9 @@ export function createDemoBackend(): Backend {
       m.approximate = s.approximate;
       m.pausedAt = s.paused ? (m.pausedAt ?? minAgo(0)) : null;
       m.pausedUntil = s.paused ? s.until : null;
-      if (s.paused) Object.assign(m, { lat: null, lng: null, speed: null, battery: null, placeId: null, placeSince: null, headingPlaceId: null, headingSince: null });
-      else Object.assign(m, at([-90, 290]), { battery: 0.64, updatedAt: minAgo(0), accuracy: s.approximate ? 1500 : 12 });
+      if (s.paused) Object.assign(m, { lat: null, lng: null, speed: null, battery: null, placeId: null, placeSince: null });
+      if (s.paused || s.approximate) endTrip(id, ME);
+      if (!s.paused) Object.assign(m, at([-90, 290]), { battery: 0.64, updatedAt: minAgo(0), accuracy: s.approximate ? 1500 : 12 });
       if (was !== s.paused) log(id, s.paused ? 'paused' : 'resumed', ME);
       emit();
     },
@@ -294,12 +322,26 @@ export function createDemoBackend(): Backend {
       const from = target ?? circle(id).members.find((m) => m.userId !== ME && !m.pausedAt)?.userId;
       if (from) after(4000, () => log(id, 'buzz', from, { note: answers[++counter % answers.length], targetId: target ? ME : null }));
     },
-    async setHeading(id, placeId) {
-      const place = circle(id).places.find((p) => p.id === placeId);
-      Object.assign(member(id, ME), { headingPlaceId: place?.id ?? null, headingSince: place ? minAgo(0) : null });
-      if (place) log(id, 'heading', ME, { placeName: place.name });
+    async startJourney(id, plan) {
+      const m = member(id, ME);
+      if (m.approximate || m.pausedAt) throw new Error('Share your exact location with this circle first');
+      const place = circle(id).places.find((p) => p.id === plan.placeId);
+      if (place && place.id === m.placeId) throw new Error('You are already there');
+      const old = db.journeys.find((j) => j.circleId === id && j.userId === ME);
+      const near = plan.nearM && place && m.lat != null && m.lng != null && distanceM({ lat: m.lat, lng: m.lng }, place) <= plan.nearM ? null : plan.nearM;
+      db.journeys = [...db.journeys.filter((j) => j !== old), { ...plan, nearM: near, circleId: id, userId: ME, startedAt: old?.startedAt ?? minAgo(0) }];
+      Object.assign(m, { headingPlaceId: place?.id ?? null, headingSince: minAgo(0) });
+      if (!old || old.placeId !== plan.placeId) log(id, 'heading', ME, { placeName: place?.name ?? null });
       emit();
     },
+    async endJourney(id) { endTrip(id, ME); emit(); },
+    async addCheckpoint(id, c) {
+      const m = member(id, ME);
+      const here = m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : null;
+      db.checkpoints.push({ ...c, id: newId(), circleId: id, userId: ME, radiusM: 60, armed: !here || distanceM(here, c) > 60, passedAt: null });
+      emit();
+    },
+    async removeCheckpoint(id) { db.checkpoints = db.checkpoints.filter((p) => p.id !== id); emit(); },
     async startSos(id) {
       const m = member(id, ME);
       if (m.sosSince) return;

@@ -4,8 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BatteryLevel } from '@/components/BatteryLevel';
 import { Door } from '@/components/Door';
 import { LiveMap } from '@/components/LiveMap';
+import { TripLine } from '@/components/TripLine';
 import { Button, goBack, IconButton, Page, Panel, QuickAction, Row, Toggle, Txt } from '@/components/ui';
-import { ago, describe, eventText } from '@/lib/describe';
+import { ago, clock, describe, eventText } from '@/lib/describe';
 import { formatDistance, formatSpeed } from '@/lib/geo';
 import { call, directions, text, whatsapp } from '@/lib/links';
 import { useCircle, useMe, useNow, useStore } from '@/lib/store';
@@ -19,7 +20,7 @@ export default function MemberScreen() {
   const now = useNow();
   const circle = useCircle();
   const me = useMe();
-  const { events, watches, drives } = useStore((s) => s.data);
+  const { events, watches, drives, checkpoints, journeys } = useStore((s) => s.data);
   const { run, say } = useStore.getState();
   const m = circle?.members.find((x) => x.userId === id);
 
@@ -30,6 +31,8 @@ export default function MemberScreen() {
   const { light, line } = describe(m, circle, now);
   const nameOf = (uid: string | null) => circle.members.find((x) => x.userId === uid)?.name ?? 'someone';
   const spot = m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : null;
+  const trip = journeys.find((j) => j.circleId === circle.id && j.userId === m.userId);
+  const points = checkpoints.filter((p) => p.circleId === circle.id && p.userId === m.userId);
   const week = drives.filter((d) => d.circleId === circle.id && d.userId === m.userId && now - Date.parse(d.startedAt) < 7 * 86_400_000);
   const recent = events
     .filter((e) => e.circleId === circle.id && (e.actorId === m.userId || (e.targetId === m.userId && e.actorId === me.userId)))
@@ -43,6 +46,7 @@ export default function MemberScreen() {
       <View style={{ height: 290 + inset.top }}>
         {spot ? (
           <LiveMap
+            flags={points.map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, done: !!p.passedAt && !p.armed, color: m.color }))}
             focusId={m.userId} places={circle.places} pad={{ top: inset.top, bottom: 20 }}
             people={[{ id: m.userId, name: m.name, color: m.color, sign: m.sign, light, line, ...spot, approximate: m.approximate && !m.sosSince }]}
           />
@@ -84,6 +88,12 @@ export default function MemberScreen() {
           </View>
           {!m.phone && <Txt kind="small" muted>{m.name} hasn’t added a phone number.</Txt>}
         </View>
+
+        {(trip || points.length > 0) && (
+          <Panel title={trip ? 'On a trip' : 'Checkpoints'} note={trip ? `Set off at ${clock(trip.startedAt)}.${trip.watch ? ' You’ll be told about a long stop, or if their phone goes quiet.' : ''}` : undefined}>
+            <TripLine points={points} journey={trip} place={circle.places.find((p) => p.id === trip?.placeId)} here={spot} />
+          </Panel>
+        )}
 
         <Panel title="Tell me once when" note={`${m.name} can see that you asked, and can cancel it.`}>
           <Toggle title="They arrive somewhere" subtitle="Any place saved in this circle" value={watching('arrive')} onChange={(on) => void run((b) => b.setWatch(circle.id, m.userId, 'arrive', on))} />

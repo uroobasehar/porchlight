@@ -18,7 +18,8 @@ The APK is signed with a shared test key. That's fine for people you know. Googl
 - **Buzz.** One-tap messages that make phones buzz: "Come home", "Call me", or your own. Send one to a person or the whole circle, and answer with one tap.
 - **Circles.** Be in up to 20, each with its own picture, people, places and privacy. Owner, admin and member roles.
 - **Invites.** An 8-character code, a link and a QR code. Codes last 3 days, work for 10 people, and can be cancelled. People see who is in the circle before they join.
-- **Set off.** Say where you're heading. The circle sees how far you have to go, and hears when you arrive.
+- **Checkpoints.** Drop a point on your way, by searching, dragging the map or pressing and holding it. When you drive past, the circle gets a notification. Once, or every time.
+- **Trips.** Say where you're heading. The circle sees how far you have to go and hears when you're nearly there and when you arrive. You can also have them told if you're late, stop for 15 minutes, or your phone goes quiet for 20.
 - **Places.** Save Home or School, with alerts for arriving and leaving.
 - **Drives.** Distance, time and top speed for each drive, and a weekly summary for each person. Optional speed alerts.
 - **SOS.** Press and hold to alert a circle and share your exact spot, even if you had paused. It does not contact the emergency services.
@@ -38,6 +39,14 @@ The APK is signed with a shared test key. That's fine for people you know. Googl
 2. In Supabase, open **Authentication > Sign In / Providers > Google**, switch it on, and paste the client ID and secret. Then open **Authentication > URL Configuration** and add `porchlight://auth` to the redirect addresses.
 
 While your Google app is in testing mode, only the test users you list can sign in. Publish it to let everyone in.
+
+## How checkpoints work
+
+A phone reports its position every so often, not all the time. On a fast road it can travel a long way between two reports. So the server draws a line from the last position to the new one, and a checkpoint counts as passed when that line goes within about 200 metres of it.
+
+During a trip, or while a one-time checkpoint is waiting, the phone uses GPS and reports about every 10 seconds. That uses more battery. It goes back to normal the next time the app is opened after the trip.
+
+The late, stopped and quiet alerts are checked once a minute by the database itself (`check_journeys`), so they work even if the phone is off or lost. Someone sharing a rough area, or paused, sends no checkpoint alerts.
 
 ## Notifications
 
@@ -86,7 +95,7 @@ npm run lint
 npm run test:db   # checks the access rules on a local Postgres
 ```
 
-To move to another Supabase project, run `npx supabase db push` and `npx supabase functions deploy` against it. Then change the address in the third migration file, `.env.example` and the workflow.
+To move to another Supabase project, run `npx supabase db push` and `npx supabase functions deploy` against it. It uses the `pg_cron` and `pg_net` extensions. Then change the address in the third migration file, `.env.example` and the workflow.
 
 ## How privacy is enforced
 
@@ -117,5 +126,6 @@ The Supabase address and the key that starts with `sb_publishable_` are meant to
 - iPhones report when they move, so a still phone's lamp dims after 15 minutes even though the person hasn't gone anywhere. Change `LIVE_FOR` in `src/lib/describe.ts` to adjust it.
 - If someone force-quits the app, their location may stop until they open it again.
 - If the phone has no signal, updates are dropped, not queued.
+- A checkpoint near a crossing or a parallel road can go off for someone on the other road.
 - Drive distances are straight lines between reports, so they come out a little short.
 - `porchlight://` links only work for people who have the app, and many chat apps won't make them tappable. The code always works.

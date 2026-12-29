@@ -9,6 +9,8 @@ import { MAIN_ROADS, PARKS, RIVER, SIDE_ROADS, TOWN_CENTRE, type Pt } from '@/li
 import { offset, toMetres } from '@/lib/geo';
 import { font, useColors, type Colors } from '@/lib/theme';
 import { Door } from './Door';
+import { Flag } from './Flag';
+import { Txt } from './ui';
 import type { LiveMapProps, PlacePickerProps } from './map-types';
 
 type Cam = { x: number; y: number; mpp: number }; // centre in metres, metres per pixel
@@ -84,7 +86,7 @@ function useDrag(get: () => Cam, move: (c: Cam) => void) {
   return drag.handlers;
 }
 
-export function DrawnMap({ people, places, focusId, recentre = 0, pad, onPressPerson }: LiveMapProps) {
+export function DrawnMap({ people, places, flags = [], focusId, recentre = 0, pad, onPressPerson }: LiveMapProps) {
   const c = useColors();
   const [size, setSize] = useState<Size>({ w: 390, h: 700 });
   const focus = people.find((p) => p.id === focusId);
@@ -138,6 +140,12 @@ export function DrawnMap({ people, places, focusId, recentre = 0, pad, onPressPe
           return <Circle key={p.id} cx={m.x} cy={-m.y} r={650} fill={c.lampOff} fillOpacity={0.25} stroke={c.muted} strokeWidth={cam.mpp} />;
         })}
       </Town>
+      {flags.map((f) => (
+        <View key={f.id} pointerEvents="none" accessibilityLabel={`Checkpoint ${f.name}${f.done ? ', passed' : ''}`} style={[styles.flag, px(f)]}>
+          <Flag color={f.color} done={f.done} />
+          <View style={[styles.flagName, { backgroundColor: c.surface }]}><Txt kind="small" numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 12, lineHeight: 16 }}>{f.name}</Txt></View>
+        </View>
+      ))}
       {[...people].sort((a, b) => b.lat - a.lat).map((p) => (
         <Pressable
           key={p.id} accessibilityRole="button" accessibilityLabel={`${p.name}. ${p.line}`}
@@ -167,5 +175,7 @@ export function DrawnPlacePicker({ value, radiusM, onChange }: PlacePickerProps)
 }
 
 const styles = StyleSheet.create({
+  flag: { position: 'absolute', alignItems: 'center', width: 120, transform: [{ translateX: '-50%' }, { translateY: -44 }] },
+  flagName: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2, maxWidth: 120 },
   marker: { position: 'absolute', transform: [{ translateX: '-50%' }, { translateY: '-100%' }] },
 });
