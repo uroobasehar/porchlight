@@ -105,10 +105,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with: { name: apk }
+      - uses: actions/download-artifact@v8
+        with: { name: smoke-test, path: smoke-test }
+      - run: cd smoke-test && zip -q ../emulator-screenshots.zip *.png
       - name: Update the test build
         run: |
           notes="Built from ${GITHUB_SHA::7}. Download porchlight.apk on an Android phone and open it to install. This is a test build, not for Google Play."
           gh release view test-build >/dev/null 2>&1 \
             || gh release create test-build --target "$GITHUB_SHA" --prerelease --title "Test build" --notes "$notes"
-          gh release upload test-build porchlight.apk --clobber
+          gh release upload test-build porchlight.apk emulator-screenshots.zip --clobber
           gh release edit test-build --notes "$notes"

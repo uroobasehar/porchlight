@@ -86,6 +86,8 @@ def run(package):
 def main():
     adb('install', '-r', APK)
     package = next(p for p in re.findall(r'package:(\S+)', adb('shell', 'pm', 'list', 'packages', '-3')) if 'porchlight' in p)
+    # A slow emulator shows "isn't responding" boxes for its own apps. Ours is judged by the log.
+    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', package, '-c', 'android.intent.category.LAUNCHER', '1')
     time.sleep(8)
@@ -101,6 +103,8 @@ def main():
     (OUT / 'log.txt').write_text(log)
     crash = re.findall(r'.*(?:FATAL EXCEPTION|AndroidRuntime: (?:java|com|Caused)|ReactNativeJS.*Error|Fatal signal).*', log)
     if problem or crash:
+        for i in [m.start() for m in re.finditer('FATAL EXCEPTION|ReactNativeJS', log)][:4]:
+            print(log[i:i + 2500], '\n-----')
         details = ' | '.join(c[33:260] for c in crash[:6])
         print(f'::error title=Smoke test::{problem or "crashed"} {details}')
         sys.exit(1)

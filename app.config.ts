@@ -57,6 +57,9 @@ const config: ExpoConfig = {
       isAndroidForegroundServiceEnabled: true,
     }],
     ['expo-notifications', { icon: './assets/notification-icon.png', color: '#1A2340' }],
+    // Android's code shrinker removes a constructor that background tasks need, and the app then
+    // crashes on launch. Leave it off unless you test a shrunk build on a real phone.
+    ['expo-build-properties', { android: { enableMinifyInReleaseBuilds: false, enableShrinkResourcesInReleaseBuilds: false } }],
     ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_KEY || undefined }],
   ],
   experiments: { typedRoutes: true },
