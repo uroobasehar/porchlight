@@ -36,7 +36,7 @@ export function ProfileForm({ action, onSaved }: { action: string; onSaved: () =
       />
       <View style={{ gap: 8 }}>
         <Txt kind="small" muted>Your colour</Txt>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
           {PERSON_COLORS.map((d) => (
             <Pressable
               key={d} accessibilityRole="radio" accessibilityLabel={d} accessibilityState={{ checked: d === color }} onPress={() => setColor(d)}

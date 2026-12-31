@@ -1,7 +1,7 @@
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
 import { archPath } from '@/components/Arch';
-import { Choice, Page, Txt } from '@/components/ui';
+import { Choice, Page, Panel, Txt } from '@/components/ui';
 import { fullPalette } from '@/lib/palettes';
 import { font, setLook, THEMES, useColors, useLook, type Mode, type ThemeName } from '@/lib/theme';
 
@@ -30,7 +30,7 @@ function Swatch({ name, dark, on }: { name: ThemeName; dark: boolean; on: boolea
 
 export default function LookScreen() {
   const c = useColors();
-  const { theme, mode } = useLook();
+  const { theme, mode, units } = useLook();
   return (
     <Page title="Look" close="back" lead="Each theme has a light and a dark side, and colours the map to match.">
       <Choice
@@ -48,6 +48,11 @@ export default function LookScreen() {
           );
         })}
       </View>
+      <Panel title="Distances and speed">
+        <View style={{ paddingTop: 6 }}>
+          <Choice label="Units" value={units} onChange={(v) => setLook({ units: v })} options={[{ value: 'auto', label: 'Usual here' }, { value: 'km', label: 'Kilometres' }, { value: 'mi', label: 'Miles' }]} />
+        </View>
+      </Panel>
       <Txt kind="small" muted>Two colours stay the same everywhere: yellow means someone is live now, and red means something is wrong.</Txt>
     </Page>
   );

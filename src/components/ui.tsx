@@ -252,6 +252,8 @@ export function Page({ title, close, children, footer, action, hero, lead }: {
         </View>
         {children}
       </ScrollView>
+      {/* Keeps the page from showing through behind the clock while it scrolls. */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: inset.top, backgroundColor: c.bg }} />
       {footer && (
         <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: inset.bottom + 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, backgroundColor: c.bg }}>
           {footer}

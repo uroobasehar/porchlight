@@ -34,14 +34,26 @@ export function toMetres(from: LatLng, p: LatLng): { x: number; y: number } {
   return { x: rad(p.lng - from.lng) * R * Math.cos(rad(from.lat)), y: rad(p.lat - from.lat) * R };
 }
 
-const region = Intl.DateTimeFormat().resolvedOptions().locale.split('-').pop() ?? '';
-export const miles = ['US', 'GB', 'LR', 'MM'].includes(region);
+const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
+const region = locale.split('-').pop() ?? '';
+// Many phones outside America are set to US English, so the clock has to agree too.
+const milesZone = /^(America\/(New_York|Detroit|Chicago|Menominee|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Nome|Adak|Metlakatla|Yakutat|Indiana\/.+|Kentucky\/.+|North_Dakota\/.+)|US\/.+|Pacific\/Honolulu|Europe\/London)$/;
+const usual = ['US', 'GB'].includes(region) && milesZone.test(timeZone ?? '');
+
+export type Units = 'auto' | 'km' | 'mi';
+/** Whether distances are in miles. Changes when someone picks their own units. */
+export let miles = usual;
+export let fahrenheit = usual && region === 'US';
+export function setUnits(units: Units): void {
+  miles = units === 'auto' ? usual : units === 'mi';
+  fahrenheit = units === 'auto' ? usual && region === 'US' : units === 'mi' && region !== 'GB';
+}
 
 export function formatDistance(m: number): string {
   if (miles && m < 160) return `${Math.max(100, Math.round((m * 3.281) / 50) * 50)} ft`;
   if (!miles && m < 950) return `${Math.max(50, Math.round(m / 50) * 50)} m`;
   const n = m / (miles ? 1609.34 : 1000);
-  return `${n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString()} ${miles ? 'mi' : 'km'}`;
+  return `${n < 10 ? Number(n.toFixed(1)) : Math.round(n).toLocaleString()} ${miles ? 'mi' : 'km'}`;
 }
 
 /** Takes metres per second. */

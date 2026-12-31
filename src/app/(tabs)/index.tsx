@@ -15,7 +15,7 @@ import { ago, clock, describe, isPaused, openAsk, theirTime } from '@/lib/descri
 import { distanceM, formatDistance } from '@/lib/geo';
 import { useCircle, useMe, useNow, useStore } from '@/lib/store';
 import { font, useColors } from '@/lib/theme';
-import { cityAt } from '@/lib/where';
+import { cityAt, zoneAt } from '@/lib/where';
 
 /** Further than this from me, someone gets a label at the top instead of shrinking the whole map. */
 const AWAY_M = 80_000;
@@ -160,7 +160,7 @@ export default function MapScreen() {
             return (
               <Highlight
                 key={m.id} icon="people" title={m.name} onPress={() => router.push({ pathname: '/meet/[id]', params: { id: m.id } })}
-                text={`${clock(m.meetAt)}. ${going.length} coming${there ? `, ${there} there` : ''}`}
+                text={`${clock(m.meetAt, zoneAt(m))}. ${going.length} coming${there ? `, ${there} there` : ''}`}
               />
             );
           })}

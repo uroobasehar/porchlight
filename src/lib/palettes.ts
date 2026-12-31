@@ -75,7 +75,8 @@ export function fullPalette(name: ThemeName, dark: boolean) {
     alarmText: dark ? '#FF9AA6' : '#B01E34',
     alarmSoft: dark ? mix(p.surface, '#C4253C', 0.28) : mix(p.surface, '#C4253C', 0.1),
     scrim: dark ? 'rgba(0, 0, 0, 0.66)' : 'rgba(12, 18, 22, 0.44)',
-    shadow: dark ? '0 2px 14px rgba(0, 0, 0, 0.5)' : '0 2px 14px rgba(16, 24, 32, 0.12)',
+    /** On a dark map a shadow alone doesn't show, so floating things also get a fine edge. */
+    shadow: dark ? `0 0 0 1px ${p.line}, 0 2px 14px rgba(0, 0, 0, 0.5)` : '0 2px 14px rgba(16, 24, 32, 0.12)',
     mapLand: dark ? mix(p.bg, p.sunken, 0.45) : mix(p.bg, p.sunken, 0.7),
     mapGreen: mix(dark ? p.sunken : p.sunken, green, dark ? 0.35 : 0.42),
     mapWater: mix(p.sunken, water, dark ? 0.42 : 0.55),

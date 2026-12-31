@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { fahrenheit } from './geo';
 import type { City } from './where';
 
 /**
@@ -10,11 +11,10 @@ export type Weather = { temperature: string; words: string };
 const WORDS: [upTo: number, words: string][] = [
   [0, 'clear'], [2, 'some cloud'], [3, 'cloudy'], [48, 'fog'], [57, 'drizzle'], [67, 'rain'], [77, 'snow'], [82, 'showers'], [86, 'snow showers'], [99, 'thunderstorms'],
 ];
-const fahrenheit = /-(US|LR|BS|BZ|KY|PW)$/.test(Intl.DateTimeFormat().resolvedOptions().locale);
 const kept = new Map<string, { at: number; value: Weather }>();
 
 async function fetchWeather(c: City): Promise<Weather | null> {
-  const key = `${c.lat},${c.lng}`;
+  const key = `${c.lat},${c.lng},${fahrenheit}`;
   const old = kept.get(key);
   if (old && Date.now() - old.at < 30 * 60_000) return old.value;
   try {

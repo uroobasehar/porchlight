@@ -2,14 +2,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMemo } from 'react';
 import { Appearance, Platform, useColorScheme } from 'react-native';
 import { create } from 'zustand';
+import { setUnits, type Units } from './geo';
 import { fullPalette, PEOPLE, THEMES, type Colors, type ThemeName } from './palettes';
 
 export { THEMES, type Colors, type ThemeName };
 
 export type Mode = 'auto' | 'light' | 'dark';
-type Look = { theme: ThemeName; mode: Mode; ready: boolean };
+type Look = { theme: ThemeName; mode: Mode; units: Units; ready: boolean };
 
-export const useLook = create<Look>(() => ({ theme: 'harbour', mode: 'auto', ready: false }));
+export const useLook = create<Look>(() => ({ theme: 'harbour', mode: 'auto', units: 'auto', ready: false }));
 
 // The keyboard and the phone's own pop-ups follow this. The browser has no such setting.
 const tellPhone = (mode: Mode) => {
@@ -20,7 +21,9 @@ export async function loadLook(): Promise<void> {
   try {
     const saved = JSON.parse((await AsyncStorage.getItem('look')) ?? '{}') as Partial<Look>;
     const mode = saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'auto';
-    useLook.setState({ theme: saved.theme && saved.theme in THEMES ? saved.theme : 'harbour', mode });
+    const units = saved.units === 'km' || saved.units === 'mi' ? saved.units : 'auto';
+    setUnits(units);
+    useLook.setState({ theme: saved.theme && saved.theme in THEMES ? saved.theme : 'harbour', mode, units });
     if (mode !== 'auto') tellPhone(mode);
   } catch {
     // Nothing saved yet, or it can't be read. The defaults are fine.
@@ -28,11 +31,12 @@ export async function loadLook(): Promise<void> {
   useLook.setState({ ready: true });
 }
 
-export function setLook(next: Partial<Pick<Look, 'theme' | 'mode'>>): void {
+export function setLook(next: Partial<Pick<Look, 'theme' | 'mode' | 'units'>>): void {
+  if (next.units) setUnits(next.units);
   useLook.setState(next);
-  const { theme, mode } = useLook.getState();
+  const { theme, mode, units } = useLook.getState();
   if (next.mode) tellPhone(mode);
-  AsyncStorage.setItem('look', JSON.stringify({ theme, mode })).catch(() => {});
+  AsyncStorage.setItem('look', JSON.stringify({ theme, mode, units })).catch(() => {});
 }
 
 export function useColors(): Colors {

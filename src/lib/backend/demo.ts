@@ -1,7 +1,8 @@
-import { at, DRIVE, SPOTS, WALK, type Pt } from '../demo-town';
+import { at, DRIVE, SPOTS, TOWN, TOWN_CENTRE, WALK, type Pt } from '../demo-town';
 import { distanceM, segmentDistanceM } from '../geo';
 import { addDays, momentOf, today } from '../time';
 import type { Checkpoint, Circle, CircleEvent, Drive, EmergencyCard, EventKind, Member, PlanItem, Profile, Snapshot } from '../types';
+import { zoneAt } from '../where';
 import type { Backend } from './types';
 
 const ME = 'me';
@@ -49,6 +50,10 @@ export function createDemoBackend(): Backend {
   const item = (planId: string, i: Partial<PlanItem> & Pick<PlanItem, 'kind' | 'title' | 'startsAt' | 'startsTz'>): PlanItem => ({
     from: null, to: null, endsAt: null, endsTz: null, note: null, ...i, id: newId(), planId,
   });
+  const homeTz = zoneAt(TOWN_CENTRE);
+  const later = (iso: string, minutes: number) => new Date(Date.parse(iso) + minutes * 60_000).toISOString();
+  const takeOff = moment(3, '09:30', homeTz);
+  const landing = later(takeOff, 45 + Math.round(distanceM(TOWN_CENTRE, ISTANBUL) / 66_000) * 5);
   const phone = (n: number) => `+1 555 010${n}`;
   const me: Profile = { id: ME, name: 'You', phone: phone(0), color: 'delft', sign: null };
   const mine = { ...blank, userId: ME, name: me.name, color: me.color, phone: me.phone, battery: 0.64 };
@@ -63,8 +68,8 @@ export function createDemoBackend(): Backend {
     plans: [{
       id: 'plan-ist', circleId: FAMILY, title: 'Istanbul', startsOn: soon(3), endsOn: soon(9), createdBy: ME, people: [ME, 'sana'],
       items: [
-        item('plan-ist', { kind: 'flight', title: 'TK 1980', from: 'London', to: 'Istanbul', startsAt: moment(3, '11:30', 'Europe/London'), startsTz: 'Europe/London', endsAt: moment(3, '18:25', 'Europe/Istanbul'), endsTz: 'Europe/Istanbul', note: 'Seat 12A' }),
-        item('plan-ist', { kind: 'stay', title: 'Flat in Karaköy', to: 'Istanbul', startsAt: moment(3, '20:00', 'Europe/Istanbul'), startsTz: 'Europe/Istanbul', endsAt: moment(9, '11:00', 'Europe/Istanbul'), endsTz: 'Europe/Istanbul', note: 'Sana has the keys' }),
+        item('plan-ist', { kind: 'flight', title: 'TK 709', from: TOWN.name, to: 'Istanbul', startsAt: takeOff, startsTz: homeTz, endsAt: landing, endsTz: 'Europe/Istanbul', note: 'Seat 12A' }),
+        item('plan-ist', { kind: 'stay', title: 'Flat in Karaköy', to: 'Istanbul', startsAt: later(landing, 95), startsTz: 'Europe/Istanbul', endsAt: moment(9, '11:00', 'Europe/Istanbul'), endsTz: 'Europe/Istanbul', note: 'Sana has the keys' }),
         item('plan-ist', { kind: 'boat', title: 'Ferry to Büyükada', from: 'Kabataş', to: 'Büyükada', startsAt: moment(5, '10:40', 'Europe/Istanbul'), startsTz: 'Europe/Istanbul', endsAt: moment(5, '12:15', 'Europe/Istanbul'), endsTz: 'Europe/Istanbul' }),
         item('plan-ist', { kind: 'train', title: 'High-speed to Ankara', from: 'Istanbul', to: 'Ankara', startsAt: moment(7, '08:05', 'Europe/Istanbul'), startsTz: 'Europe/Istanbul', endsAt: moment(7, '12:35', 'Europe/Istanbul'), endsTz: 'Europe/Istanbul' }),
       ],

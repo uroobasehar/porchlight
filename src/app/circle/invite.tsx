@@ -60,9 +60,11 @@ export default function InviteScreen() {
             </Txt>
             <Txt kind="small" muted style={{ textAlign: 'center' }}>Works for {invite.maxUses} people over the next 3 days.</Txt>
           </View>
-          <Button label="Send invite" icon="share" onPress={async () => { if ((await shareInvite(circle.name, invite.code)) === 'copied') say('Invite copied. Paste it into a message.'); }} />
-          <Button label="Copy code" icon="copy" kind="quiet" onPress={async () => { await Clipboard.setStringAsync(invite.code); say('Code copied'); }} />
-          <Button label="Cancel this code" kind="quiet" onPress={replace} />
+          <View style={{ gap: 10 }}>
+            <Button label="Send invite" icon="share" onPress={async () => { if ((await shareInvite(circle.name, invite.code)) === 'copied') say('Invite copied. Paste it into a message.'); }} />
+            <Button label="Copy code" icon="copy" kind="quiet" onPress={async () => { await Clipboard.setStringAsync(invite.code); say('Code copied'); }} />
+            <Button label="Cancel this code" kind="quiet" onPress={replace} />
+          </View>
           <Txt kind="small" muted>They’ll see who is in {circle.name} before they agree to join. If someone won’t have a choice about it, talk to them first.</Txt>
         </>
       ) : failed ? <Button label="Try again" onPress={make} /> : <Txt muted>Making a code.</Txt>}

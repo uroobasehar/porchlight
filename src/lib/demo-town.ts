@@ -1,4 +1,6 @@
 import { offset, type LatLng } from './geo';
+import { myZone } from './time';
+import { findCities, zoneAt } from './where';
 
 /**
  * A small invented town, in metres east (x) and north (y) of its centre. The demo people live
@@ -6,7 +8,17 @@ import { offset, type LatLng } from './geo';
  */
 export type Pt = readonly [number, number];
 
-export const TOWN_CENTRE: LatLng = { lat: 51.4545, lng: -0.148 };
+const LONDON = { name: 'London', lat: 51.4545, lng: -0.148 };
+
+/** The city this phone's time zone is named after, so the demo's clocks match the one on the wall. */
+function home(): LatLng & { name: string } {
+  const tz = myZone();
+  const city = findCities((tz.split('/').pop() ?? '').replace(/_/g, ' '), 1)[0];
+  // Istanbul is where the demo travels to.
+  return city && tz !== 'Europe/Istanbul' && zoneAt(city) === tz ? { name: city.name, lat: city.lat, lng: city.lng } : LONDON;
+}
+export const TOWN = home();
+export const TOWN_CENTRE: LatLng = { lat: TOWN.lat, lng: TOWN.lng };
 export const at = ([x, y]: Pt): LatLng => offset(TOWN_CENTRE, x, y);
 
 export const MAIN_ROADS: { name: string; path: Pt[] }[] = [

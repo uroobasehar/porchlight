@@ -150,7 +150,7 @@ def look(theme, mode):
     """Changes the theme, then shows it on the map."""
     tap('Circle', exact=True), tap_below('Look', exact=True), wait('Same as phone'), tap(mode, exact=True), tap(theme, exact=True)
     picture(f'look-{theme.lower().replace(" ", "-")}'), back()
-    tap('Map', exact=True), time.sleep(6), picture(f'map-{theme.lower().replace(" ", "-")}-{mode.lower()}')
+    tap('Map', exact=True), time.sleep(6), picture(f'map-{theme.lower().replace(" ", "-")}-{mode.lower().split()[0]}')
 
 
 def demo():
@@ -224,11 +224,11 @@ def live(package):
 
     friend('meet', 'Clock-tower')
     wait('wants to meet at Clock-tower', 25), picture('meet-asked'), tap('Dismiss')
-    tap('Clock-tower'), tap_below('I’m coming'), wait('You’re coming'), picture('meet-answered')
+    tap('Clock-tower'), tap_below('I’m coming'), wait('Coming', exact=True), picture('meet-answered')
     print('ok  ', until('The friend seeing us at the meeting point', lambda: friend('there'), 90), 'at the meeting point, by itself')
     back()
 
-    tap('Trips', exact=True), tap('Plan a trip'), fill_below('Destination', 'Lisbon'), tap_below('Plan this trip')
+    tap('Trips', exact=True), tap('Plan a trip', exact=True), fill_below('Destination', 'Lisbon'), tap_below('Plan this trip')
     wait('Add to the plan', 40), time.sleep(3), tap('Add to the plan'), wait('Flight number', fields=True)
     fill_below('Flight number', 'TP123'), fill_below('To', 'Lisbon'), fill_below('Leaves at', '1420'), fill_below('Lands at', '1705'), picture('flight')
     tap('Save', exact=True), wait('TP123', 40), time.sleep(2), picture('flight-planned')

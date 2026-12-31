@@ -10,11 +10,11 @@ import { useCircle, useMe, useNow, useStore } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 import type { Checkpoint } from '@/lib/types';
 
-const NEAR = miles ? [1609, 3219, 8047, 16_093] : [1000, 2000, 5000, 10_000];
 const TIMES = [[30, '30 min'], [60, '1 hour'], [120, '2 hours'], [180, '3 hours'], [360, '6 hours']] as const;
 
 export default function Trip() {
   const c = useColors();
+  const NEAR = miles ? [1609, 3219, 8047, 16_093] : [1000, 2000, 5000, 10_000];
   const circle = useCircle();
   const me = useMe();
   const now = useNow();

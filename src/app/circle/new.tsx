@@ -8,11 +8,11 @@ import { useStore } from '@/lib/store';
 import { CIRCLE_SIGNS } from '@/lib/theme';
 
 const IDEAS = [['Family', '🏡'], ['Close friends', '❤️'], ['Travel crew', '✈️'], ['Road trip', '🚗']] as const;
-/** In km/h. Round numbers where people use miles, too. */
-const LIMITS = miles ? [80, 97, 113, 129] : [80, 100, 110, 120, 130];
 
 /** Makes a circle, or changes one when opened with `edit`. */
 export default function NewCircle() {
+  // In km/h. Round numbers where people use miles, too.
+  const LIMITS = miles ? [80, 97, 113, 129] : [80, 100, 110, 120, 130];
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const old = useStore((s) => s.data.circles.find((x) => x.id === edit));
   const { run, selectCircle } = useStore.getState();

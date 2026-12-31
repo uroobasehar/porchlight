@@ -48,14 +48,14 @@ export function Arcade({ panes, onPress, onAdd, width = 84 }: { panes: Pane[]; o
       style={({ pressed }) => ({ width: width + 6, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
       {picture}
       <Txt kind="small" numberOfLines={1} style={styles.name}>{title}</Txt>
-      {!!under && <Txt kind="tiny" muted numberOfLines={1}>{under}</Txt>}
+      {!!under && <Txt kind="tiny" muted numberOfLines={2} style={{ textAlign: 'center' }}>{under}</Txt>}
     </Pressable>
   );
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-      {panes.map((p) => box(p.id, `${p.title}${p.under ? `, ${p.under}` : ''}`, onPress && (() => onPress(p.id)), <Sky hour={p.hour} light={p.light} mark={p.mark} width={width} />, p.title, p.under))}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} style={{ flexGrow: 0 }}>
+      {panes.map((p) => box(p.id, `${p.title}${p.under ? `, ${p.under.replace('\n', ', ')}` : ''}`, onPress && (() => onPress(p.id)), <Sky hour={p.hour} light={p.light} mark={p.mark} width={width} />, p.title, p.under))}
       {onAdd && box('add', 'Invite someone', onAdd, (
-        <View style={{ height: width * 1.42, justifyContent: 'center', alignItems: 'center' }}>
+        <View style={{ width, height: width * 1.42, justifyContent: 'center', alignItems: 'center' }}>
           <Svg width={width} height={width * 1.42} viewBox="-9 -9 118 167.6" style={StyleSheet.absoluteFill}>
             <Path d={archPath(0, 0, 100, 149, 14)} fill="none" stroke={c.muted} strokeWidth={1.6} strokeDasharray="5 6" />
           </Svg>

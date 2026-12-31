@@ -48,7 +48,7 @@ export default function MeetScreen() {
 
       {!mine?.arrivedAt && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button label={mine?.going ? 'You’re coming' : 'I’m coming'} icon={mine?.going ? 'check' : undefined} kind={mine?.going ? 'quiet' : 'primary'} style={{ flex: 1 }} onPress={() => void run((b) => b.answerMeetup(meet.id, true), 'They’ll see you’re coming')} />
+          <Button label={mine?.going ? 'Coming' : 'I’m coming'} icon={mine?.going ? 'check' : undefined} kind={mine?.going ? 'quiet' : 'primary'} style={{ flex: 1 }} onPress={() => void run((b) => b.answerMeetup(meet.id, true), 'They’ll see you’re coming')} />
           <Button label="I can’t" kind="quiet" style={{ flex: 1, opacity: mine?.going === false ? 0.5 : 1 }} onPress={() => void run((b) => b.answerMeetup(meet.id, false), 'They’ll see you can’t make it')} />
         </View>
       )}

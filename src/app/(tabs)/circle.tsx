@@ -28,7 +28,7 @@ export default function CircleScreen() {
   const panes = circle.members.map((m) => {
     const spot = m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : null;
     const tz = spot ? zoneAt(spot) : myZone();
-    return { id: m.userId, far: wall(now, tz).time !== mine, title: m.userId === me.userId ? 'You' : m.name, hour: wall(now, tz).hour, light: describe(m, circle, now).light, mark: m.sign, under: spot ? `${cityAt(spot)?.name ?? 'Away'}, ${clock(now, tz)}` : 'Not sharing' };
+    return { id: m.userId, far: wall(now, tz).time !== mine, title: m.userId === me.userId ? 'You' : m.name, hour: wall(now, tz).hour, light: describe(m, circle, now).light, mark: m.sign, under: spot ? `${cityAt(spot)?.name ?? 'Away'}\n${clock(now, tz)}` : 'Not sharing' };
   }).sort((a, b) => Number(a.id === me.userId) - Number(b.id === me.userId) || Number(b.far) - Number(a.far));
 
   async function leave() {
