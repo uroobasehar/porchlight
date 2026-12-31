@@ -1,20 +1,24 @@
 import { router } from 'expo-router';
-import type { ComponentProps, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
-  type StyleProp, type TextProps, type ViewStyle,
+  type StyleProp, type TextProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BLOCK, BLOCK_INK, font, useColors, type BlockName } from '@/lib/theme';
+import { font, useColors } from '@/lib/theme';
 import { Icon, type IconName } from './Icon';
 
-type Kind = 'title' | 'heading' | 'body' | 'strong' | 'small';
+/** The browser draws its own focus ring. The border already shows it. */
+const NO_OUTLINE = { outlineStyle: 'none' } as unknown as TextStyle;
+
+type Kind = 'title' | 'heading' | 'body' | 'strong' | 'small' | 'tiny';
 const type = StyleSheet.create({
-  title: { fontFamily: font.black, fontSize: 34, lineHeight: 38, letterSpacing: -0.5 },
-  heading: { fontFamily: font.bold, fontSize: 21, lineHeight: 26 },
+  title: { fontFamily: font.medium, fontSize: 32, lineHeight: 37, letterSpacing: -0.9 },
+  heading: { fontFamily: font.semibold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 23 },
-  strong: { fontFamily: font.semibold, fontSize: 16, lineHeight: 22 },
+  strong: { fontFamily: font.semibold, fontSize: 16, lineHeight: 22, letterSpacing: -0.1 },
   small: { fontFamily: font.regular, fontSize: 14, lineHeight: 20 },
+  tiny: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 17 },
 });
 
 export function Txt({ kind = 'body', muted, color, style, ...rest }: TextProps & { kind?: Kind; muted?: boolean; color?: string }) {
@@ -37,83 +41,63 @@ export function Button({ label, onPress, icon, kind = 'primary', disabled, style
   const look = {
     primary: { bg: c.action, fg: c.onAction },
     quiet: { bg: c.sunken, fg: c.text },
-    danger: { bg: c.alarmSoft, fg: c.alarmText },
+    danger: { bg: 'transparent', fg: c.alarmText },
     alarm: { bg: c.alarm, fg: c.onAlarm },
   }[kind];
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: look.bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, style]}>
+      accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.button, { backgroundColor: look.bg, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 }, style]}>
       {icon && <Icon name={icon} size={19} color={look.fg} />}
       <Txt kind="strong" color={look.fg}>{label}</Txt>
     </Pressable>
   );
 }
 
-/** A bright tile for one of the main actions. */
-export function Tile({ icon, label, block, onPress, hint }: { icon: IconName; label: string; block: BlockName; onPress: () => void; hint?: string }) {
+/** A round button with its name underneath. */
+export function Act({ icon, label, onPress, hint, disabled }: { icon: IconName; label: string; onPress: () => void; hint?: string; disabled?: boolean }) {
+  const c = useColors();
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={hint ? `${label}. ${hint}` : label} onPress={onPress}
-      style={({ pressed }) => [styles.tile, { backgroundColor: BLOCK[block], transform: [{ scale: pressed ? 0.95 : 1 }] }]}>
-      <Icon name={icon} size={24} color={BLOCK_INK} />
-      <Txt kind="small" color={BLOCK_INK} numberOfLines={1} style={{ fontFamily: font.bold }}>{label}</Txt>
+      accessibilityRole="button" accessibilityLabel={hint ? `${label}. ${hint}` : label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.act, { opacity: disabled ? 0.35 : pressed ? 0.6 : 1 }]}>
+      <View style={[styles.actIcon, { backgroundColor: c.soft }]}><Icon name={icon} size={21} color={c.action} /></View>
+      <Txt kind="tiny" numberOfLines={1}>{label}</Txt>
     </Pressable>
   );
 }
 
-/** An icon on a coloured square, for the start of a row. */
-export function Badge({ icon, color }: { icon: IconName; color: string }) {
+/** An icon for the start of a row. */
+export function Badge({ icon, alarm }: { icon: IconName; alarm?: boolean }) {
+  const c = useColors();
   return (
-    <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={icon} size={22} color={BLOCK_INK} />
+    <View style={[styles.badge, { backgroundColor: alarm ? c.alarmSoft : c.sunken }]}>
+      <Icon name={icon} size={19} color={alarm ? c.alarmText : c.text} />
     </View>
   );
 }
 
-/** A pill in one of the action colours. */
-export function Chip({ label, onPress, block, onLongPress, hint }: { label: string; onPress: () => void; block: BlockName; onLongPress?: () => void; hint?: string }) {
+export function Chip({ label, onPress, onLongPress, hint, own }: { label: string; onPress: () => void; onLongPress?: () => void; hint?: string; own?: boolean }) {
+  const c = useColors();
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} onLongPress={onLongPress}
-      style={({ pressed }) => [styles.chip, { backgroundColor: BLOCK[block], transform: [{ scale: pressed ? 0.94 : 1 }] }]}>
-      <Txt color={BLOCK_INK} style={{ fontFamily: font.bold }}>{label}</Txt>
+      style={({ pressed }) => [styles.chip, { borderColor: own ? c.action : c.line, backgroundColor: pressed ? c.soft : c.surface }]}>
+      <Txt kind="small" style={{ fontFamily: font.medium }}>{label}</Txt>
     </Pressable>
   );
 }
 
-/** An icon with its label underneath. */
-export function QuickAction({ icon, label, onPress, on, disabled }: {
-  icon: IconName; label: string; onPress: () => void; on?: boolean; disabled?: boolean;
+export function IconButton({ icon, label, onPress, filled, color, dot }: {
+  icon: IconName; label: string; onPress: () => void; filled?: boolean; color?: string; dot?: boolean;
 }) {
   const c = useColors();
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled, selected: !!on }}
-      accessibilityLabel={label}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.quick, { backgroundColor: on ? c.action : c.sunken, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 }]}>
-      <Icon name={icon} color={on ? c.onAction : c.text} />
-      <Txt kind="small" color={on ? c.onAction : c.text} numberOfLines={1} style={{ fontFamily: font.medium }}>{label}</Txt>
-    </Pressable>
-  );
-}
-
-export function IconButton({ icon, label, onPress, filled, color }: { icon: IconName; label: string; onPress: () => void; filled?: boolean; color?: string }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={6}
-      onPress={onPress}
-      style={({ pressed }) => [styles.iconButton, filled && [styles.lift, { backgroundColor: c.surface, borderColor: c.line }], { opacity: pressed ? 0.6 : 1 }]}>
+      accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, filled && { backgroundColor: c.surface, boxShadow: c.shadow }, { opacity: pressed ? 0.6 : 1 }]}>
       <Icon name={icon} color={color ?? c.text} />
+      {dot && <View style={[styles.dot, { backgroundColor: c.action, borderColor: c.surface }]} />}
     </Pressable>
   );
 }
@@ -126,17 +110,18 @@ export function Row({ left, title, subtitle, right, onPress, danger, last }: {
   const inner = (
     <>
       {left}
-      <View style={{ flex: 1, gap: 1 }}>
-        <Txt kind="strong" color={danger ? c.alarmText : undefined}>{title}</Txt>
-        {!!subtitle && <Txt kind="small" muted>{subtitle}</Txt>}
+      <View style={[styles.rowBody, { borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.line }]}>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Txt style={{ fontFamily: font.medium }} color={danger ? c.alarmText : undefined}>{title}</Txt>
+          {!!subtitle && <Txt kind="small" muted>{subtitle}</Txt>}
+        </View>
+        {right ?? (onPress && !danger ? <Icon name="next" size={18} color={c.muted} /> : null)}
       </View>
-      {right ?? (onPress && !danger ? <Icon name="next" size={18} color={c.muted} /> : null)}
     </>
   );
-  const box: ViewStyle = { borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.line };
-  if (!onPress) return <View style={[styles.row, box]}>{inner}</View>;
+  if (!onPress) return <View style={styles.row}>{inner}</View>;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, box, pressed && { opacity: 0.6 }]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && { opacity: 0.55 }]}>
       {inner}
     </Pressable>
   );
@@ -152,8 +137,7 @@ export function Toggle({ title, subtitle, value, onChange, last }: {
       right={
         <Switch
           accessibilityLabel={title} value={value} onValueChange={onChange}
-          trackColor={{ true: c.action, false: c.line }} thumbColor={value ? c.onAction : '#FFFFFF'}
-          ios_backgroundColor={c.line}
+          trackColor={{ true: c.action, false: c.line }} thumbColor={value ? c.onAction : c.dark ? c.muted : c.surface} ios_backgroundColor={c.line}
           {...(Platform.OS === 'web' ? { activeThumbColor: c.onAction } : {})}
         />
       }
@@ -163,7 +147,7 @@ export function Toggle({ title, subtitle, value, onChange, last }: {
 
 /** Pick one of a few. */
 export function Choice<T extends string>({ options, value, onChange, label }: {
-  options: { value: T; label: string }[]; value: T | null; onChange: (v: T) => void; label: string;
+  options: { value: T; label: string; icon?: IconName }[]; value: T | null; onChange: (v: T) => void; label: string;
 }) {
   const c = useColors();
   return (
@@ -172,9 +156,10 @@ export function Choice<T extends string>({ options, value, onChange, label }: {
         const on = o.value === value;
         return (
           <Pressable
-            key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(o.value)}
-            style={[styles.choice, { backgroundColor: on ? c.action : c.sunken }]}>
-            <Txt kind="small" color={on ? c.onAction : c.text} style={{ fontFamily: font.medium }}>{o.label}</Txt>
+            key={o.value} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: on }} onPress={() => onChange(o.value)}
+            style={[styles.chip, { backgroundColor: on ? c.soft : 'transparent', borderColor: on ? c.action : c.line }]}>
+            {o.icon && <Icon name={o.icon} size={17} color={on ? c.action : c.muted} />}
+            <Txt kind="small" color={on ? c.action : c.text} style={{ fontFamily: on ? font.semibold : font.medium }}>{o.label}</Txt>
           </Pressable>
         );
       })}
@@ -182,15 +167,16 @@ export function Choice<T extends string>({ options, value, onChange, label }: {
   );
 }
 
-export function Field({ label, hint, style, ...rest }: ComponentProps<typeof TextInput> & { label: string; hint?: string }) {
+export function Field({ label, hint, style, onFocus, onBlur, ...rest }: ComponentProps<typeof TextInput> & { label: string; hint?: string }) {
   const c = useColors();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Txt kind="small" style={{ fontFamily: font.medium }}>{label}</Txt>
+      <Txt kind="small" muted>{label}</Txt>
       <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={c.muted}
-        style={[styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.line }, style]}
+        accessibilityLabel={label} placeholderTextColor={c.muted} selectionColor={c.action}
+        onFocus={(e) => { setFocused(true); onFocus?.(e); }} onBlur={(e) => { setFocused(false); onBlur?.(e); }}
+        style={[styles.input, rest.multiline && styles.lines, Platform.OS === 'web' && NO_OUTLINE, { color: c.text, backgroundColor: c.sunken, borderColor: focused ? c.action : c.sunken }, style]}
         {...rest}
       />
       {!!hint && <Txt kind="small" muted>{hint}</Txt>}
@@ -204,15 +190,30 @@ export function Notice({ text, action, onPress, alarm, icon }: {
   const c = useColors();
   const fg = alarm ? c.onAlarm : c.text;
   return (
-    <View accessibilityLiveRegion={alarm ? 'assertive' : 'polite'} style={[styles.notice, styles.lift, { backgroundColor: alarm ? c.alarm : c.surface, borderColor: alarm ? c.alarm : c.line }]}>
-      {icon && <Icon name={icon} size={20} color={fg} />}
-      <Txt kind="small" color={fg} style={{ flex: 1, fontFamily: font.medium }}>{text}</Txt>
+    <View accessibilityLiveRegion={alarm ? 'assertive' : 'polite'} style={[styles.notice, { backgroundColor: alarm ? c.alarm : c.surface, boxShadow: c.shadow }]}>
+      {icon && <Icon name={icon} size={19} color={fg} />}
+      <Txt kind="small" color={fg} style={{ flex: 1 }}>{text}</Txt>
       {action && onPress && (
-        <Pressable accessibilityRole="button" onPress={onPress} hitSlop={10} style={({ pressed }) => [styles.noticeAction, { borderColor: fg, opacity: pressed ? 0.6 : 1 }]}>
-          <Txt kind="small" color={fg} style={{ fontFamily: font.semibold }}>{action}</Txt>
+        <Pressable accessibilityRole="button" onPress={onPress} hitSlop={12} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+          <Txt kind="small" color={alarm ? fg : c.action} style={{ fontFamily: font.semibold }}>{action}</Txt>
         </Pressable>
       )}
     </View>
+  );
+}
+
+/** A quiet block in the theme's colour, for the one thing on a page that's happening now. */
+export function Highlight({ title, text, icon, onPress }: { title: string; text?: string; icon: IconName; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.highlight, { backgroundColor: c.soft, opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name={icon} color={c.action} />
+      <View style={{ flex: 1 }}>
+        <Txt kind="strong">{title}</Txt>
+        {!!text && <Txt kind="small" muted>{text}</Txt>}
+      </View>
+      <Icon name="next" size={18} color={c.muted} />
+    </Pressable>
   );
 }
 
@@ -221,11 +222,13 @@ export function goBack() {
   else router.replace('/');
 }
 
-/** A full page with a title. `close` adds a button that goes back. */
-export function Page({ title, close, children, footer, action, hero }: {
+/** A full page with a title. `close` adds a button that goes back. `footer` stays in reach at the bottom. */
+export function Page({ title, close, children, footer, action, hero, lead }: {
   /** Drawn edge to edge above the title. */
   hero?: ReactNode;
   title: string; close?: 'back' | 'close'; children: ReactNode; footer?: ReactNode; action?: ReactNode;
+  /** A sentence under the title. */
+  lead?: string;
 }) {
   const c = useColors();
   const inset = useSafeAreaInsets();
@@ -233,18 +236,19 @@ export function Page({ title, close, children, footer, action, hero }: {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: hero ? 0 : inset.top + 12, paddingBottom: inset.bottom + 28, paddingHorizontal: 20, gap: 20 }}>
-        {hero && <View style={{ marginHorizontal: -20 }}>{hero}</View>}
-        <View style={{ gap: 10 }}>
+        contentContainerStyle={{ paddingTop: inset.top + (close ? 6 : 20), paddingBottom: (footer ? 0 : inset.bottom) + 32, paddingHorizontal: 20, gap: 26 }}>
+        <View style={{ gap: 8 }}>
           {close && (
-            <View style={{ marginLeft: -10, alignSelf: 'flex-start' }}>
+            <View style={{ marginLeft: -12, alignSelf: 'flex-start' }}>
               <IconButton icon={close} label={close === 'back' ? 'Back' : 'Close'} onPress={goBack} />
             </View>
           )}
+          {hero && <View style={{ marginHorizontal: -20, marginBottom: 14 }}>{hero}</View>}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Txt kind="title" style={{ flex: 1 }}>{title}</Txt>
             {action}
           </View>
+          {!!lead && <Txt muted>{lead}</Txt>}
         </View>
         {children}
       </ScrollView>
@@ -257,29 +261,35 @@ export function Page({ title, close, children, footer, action, hero }: {
   );
 }
 
-/** A group of rows on a white panel. */
-export function Panel({ title, note, children }: { title?: string; note?: string; children: ReactNode }) {
-  const c = useColors();
+/** A group of rows, or of anything else that belongs together. */
+export function Panel({ title, note, children, action }: { title?: string; note?: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <View style={{ gap: 8 }}>
-      {title && <Txt kind="heading">{title}</Txt>}
-      <View style={{ backgroundColor: c.surface, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 2 }}>{children}</View>
-      {!!note && <Txt kind="small" muted>{note}</Txt>}
+    <View style={{ gap: 6 }}>
+      {(title || action) && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {title ? <Txt kind="heading">{title}</Txt> : <View />}
+          {action}
+        </View>
+      )}
+      <View>{children}</View>
+      {!!note && <Txt kind="small" muted style={{ marginTop: 4 }}>{note}</Txt>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 54, borderRadius: 27, paddingHorizontal: 18, flexDirection: 'row', gap: 9, alignItems: 'center', justifyContent: 'center' },
-  tile: { flex: 1, minHeight: 76, borderRadius: 20, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 3 },
-  chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center' },
-  quick: { flex: 1, minHeight: 70, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4 },
+  button: { minHeight: 52, borderRadius: 16, paddingHorizontal: 18, flexDirection: 'row', gap: 9, alignItems: 'center', justifyContent: 'center' },
+  act: { flex: 1, alignItems: 'center', gap: 6, minWidth: 64 },
+  actIcon: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
+  badge: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 15, flexDirection: 'row', gap: 7, alignItems: 'center' },
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  lift: { borderWidth: StyleSheet.hairlineWidth, boxShadow: '0 2px 10px rgba(16, 23, 46, 0.16)' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10 },
+  dot: { position: 'absolute', top: 9, right: 10, width: 11, height: 11, borderRadius: 6, borderWidth: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 11 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 42, borderRadius: 21, paddingHorizontal: 16, justifyContent: 'center' },
-  input: { minHeight: 50, borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 14, fontFamily: font.regular, fontSize: 17 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 14 },
-  noticeAction: { borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 5 },
+  input: { minHeight: 52, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 15, fontFamily: font.regular, fontSize: 17 },
+  lines: { paddingTop: 14, paddingBottom: 14, lineHeight: 23, textAlignVertical: 'top' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingVertical: 13, paddingHorizontal: 15 },
+  highlight: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 18, padding: 15 },
 });

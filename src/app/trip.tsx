@@ -7,7 +7,7 @@ import { Badge, Button, Choice, goBack, Page, Panel, Row, Toggle, Txt } from '@/
 import { clock, isPaused } from '@/lib/describe';
 import { distanceM, formatDistance, miles } from '@/lib/geo';
 import { useCircle, useMe, useNow, useStore } from '@/lib/store';
-import { PLACE_COLOR, useColors } from '@/lib/theme';
+import { useColors } from '@/lib/theme';
 import type { Checkpoint } from '@/lib/types';
 
 const NEAR = miles ? [1609, 3219, 8047, 16_093] : [1000, 2000, 5000, 10_000];
@@ -35,7 +35,7 @@ export default function Trip() {
   const mine = checkpoints.filter((p) => p.circleId === circle.id && p.userId === me.userId);
   const place = circle.places.find((p) => p.id === placeId);
 
-  async function save(plan = { placeId, nearM: placeId ? near : null, dueAt: due, watch }, done = trip ? 'Trip updated' : `${circle!.name} knows you’ve set off`) {
+  async function save(plan = { placeId, nearM: placeId ? near : null, dueAt: due, watch }, done = trip ? 'Saved' : `${circle!.name} knows you’ve set off`) {
     setBusy(true);
     const res = await run((b) => b.startJourney(circle!.id, plan), done);
     setBusy(false);
@@ -48,18 +48,18 @@ export default function Trip() {
   const remove = (p: Checkpoint) => void run((b) => b.removeCheckpoint(p.id), `Removed ${p.name}`);
 
   return (
-    <Page title={trip ? 'Your trip' : 'Where are you off to?'} close="close">
+    <Page title={trip ? 'Your drive' : 'Where are you off to?'} close="close">
       {hidden && (
         <Panel>
-          <Row title={`${circle.name} can’t see exactly where you are`} subtitle="Trips and checkpoints need your exact location. Tap to change what this circle sees." onPress={() => router.replace('/sharing')} last />
+          <Row title={`${circle.name} can’t see exactly where you are`} subtitle="Destinations and checkpoints need your exact location. Tap to change what this circle sees." onPress={() => router.replace('/sharing')} last />
         </Panel>
       )}
 
       <Panel title="Checkpoints" note={`${circle.name} is told as you pass each one. They’re on as soon as you add them.`}>
         {mine.length > 0 || trip?.placeId
           ? <TripLine points={mine} journey={trip} place={circle.places.find((p) => p.id === trip?.placeId)} here={here} onRemove={remove} />
-          : <Txt muted style={{ paddingVertical: 14 }}>Pick points along your way, like a toll plaza, a bridge or a city.</Txt>}
-        <Button label="Add a checkpoint" icon="flag" kind="quiet" onPress={() => router.push('/checkpoint')} style={{ marginBottom: 14 }} />
+          : <Txt muted style={{ paddingTop: 2, paddingBottom: 12 }}>Pick points along your way, like a toll plaza, a bridge or a city.</Txt>}
+        <Button label="Add a checkpoint" icon="flag" kind="quiet" onPress={() => router.push('/checkpoint')} style={{ marginTop: 4 }} />
       </Panel>
       {access === 'open' && mine.length > 0 && (
         <Txt kind="small" color={c.alarmText}>This phone only shares your location while the app is open. Allow location “all the time” in your phone’s settings, or keep the app on screen.</Txt>
@@ -68,13 +68,13 @@ export default function Trip() {
       <Panel title="Going to">
         {circle.places.map((p) => (
           <Row
-            key={p.id} left={<Badge icon={p.icon} color={PLACE_COLOR[p.icon]} />} title={p.name}
+            key={p.id} left={<Badge icon={p.icon} />} title={p.name}
             subtitle={p.id === me.placeId ? 'You’re here' : here ? `${formatDistance(distanceM(here, p))} away` : undefined}
             right={p.id === placeId ? <Icon name="check" color={c.action} /> : <View />}
             onPress={p.id === me.placeId ? undefined : () => setPlaceId((x) => (x === p.id ? null : p.id))}
           />
         ))}
-        <Row title="Add a place" left={<Badge icon="plus" color={c.sunken} />} onPress={() => router.push('/place/edit')} last />
+        <Row title="Add a place" left={<Badge icon="plus" />} onPress={() => router.push('/place/edit')} last />
       </Panel>
 
       {place && (
@@ -101,17 +101,17 @@ export default function Trip() {
             ...TIMES.map(([m, label]) => ({ value: String(m), label })),
           ]}
         />
-        {due && <Txt kind="small" muted>If you haven’t arrived{place ? ` at ${place.name}` : ' or ended the trip'} by {clock(due)}, everyone in {circle.name} is told. That works even if your phone is off.</Txt>}
+        {due && <Txt kind="small" muted>If you haven’t arrived{place ? ` at ${place.name}` : ' or ended the drive'} by {clock(due)}, everyone in {circle.name} is told. That works even if your phone is off.</Txt>}
       </View>
 
       <Panel>
         <Toggle title="Tell them if something looks wrong" subtitle="You stop for 15 minutes on the way, or your phone goes quiet for 20" value={watch} onChange={setWatch} last />
       </Panel>
 
-      <Button label={busy ? 'One moment' : trip ? 'Save changes' : place ? `Set off for ${place.name}` : 'Start trip'} icon="directions" disabled={busy || hidden} onPress={async () => { if (await save()) goBack(); }} />
+      <Button label={busy ? 'One moment' : trip ? 'Save changes' : place ? `Set off for ${place.name}` : 'Set off'} icon="directions" disabled={busy || hidden} onPress={async () => { if (await save()) goBack(); }} />
       {trip?.dueAt && <Button label="Give me 30 more minutes" kind="quiet" onPress={() => void later()} disabled={busy} />}
-      {trip && <Button label="End trip" kind="danger" onPress={async () => { if ((await run((b) => b.endJourney(circle.id), 'Trip ended')).ok) goBack(); }} />}
-      {place && <Txt kind="small" muted>The trip ends by itself when you arrive.</Txt>}
+      {trip && <Button label="End this drive" kind="danger" onPress={async () => { if ((await run((b) => b.endJourney(circle.id), 'Drive ended')).ok) goBack(); }} />}
+      {place && <Txt kind="small" muted>It ends by itself when you arrive.</Txt>}
     </Page>
   );
 }

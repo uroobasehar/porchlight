@@ -22,7 +22,7 @@ export default function Permissions() {
   }
 
   return (
-    <Page title="Turn on your light">
+    <Page title="Let your circle see you">
       <Txt>
         Porchlight collects your location to show it to the circles you join, even when the app is closed or not in use. Only people in those circles see it.
       </Txt>

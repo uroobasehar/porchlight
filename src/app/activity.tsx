@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
-import { Door } from '@/components/Door';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Arch } from '@/components/Arch';
 import type { IconName } from '@/components/Icon';
 import { NoCircle } from '@/components/NoCircle';
 import { Badge, Button, Choice, Page, Panel, Row, Txt } from '@/components/ui';
 import { clock, eventText, openAsk } from '@/lib/describe';
 import { formatDistance, formatSpeed } from '@/lib/geo';
 import { useCircle, useMe, useNow, useStore } from '@/lib/store';
-import { BLOCK, doorColor, font, useColors } from '@/lib/theme';
+import { font, personColor, useColors } from '@/lib/theme';
 import type { Circle, CircleEvent, Drive } from '@/lib/types';
 
 function dayName(iso: string, now: number): string {
@@ -30,21 +30,12 @@ function byDay<T>(items: T[], when: (x: T) => string, now: number): { name: stri
   return days;
 }
 
-const MARK: Partial<Record<CircleEvent['kind'], { icon: IconName; color: string }>> = {
-  arrive: { icon: 'pin', color: BLOCK.checkIn }, leave: { icon: 'leave', color: BLOCK.heading }, heading: { icon: 'directions', color: BLOCK.heading },
-  check_in: { icon: 'checkIn', color: BLOCK.checkIn }, buzz: { icon: 'buzz', color: BLOCK.buzz }, ask: { icon: 'ask', color: BLOCK.buzz },
-  passed: { icon: 'flag', color: BLOCK.heading }, nearly: { icon: 'pin', color: BLOCK.checkIn }, late: { icon: 'timer', color: '#FF8391' },
-  stopped: { icon: 'pause', color: BLOCK.invite }, quiet: { icon: 'warning', color: BLOCK.invite },
-  battery_low: { icon: 'battery', color: BLOCK.invite }, speeding: { icon: 'gauge', color: BLOCK.invite }, joined: { icon: 'invite', color: BLOCK.invite },
-  sos: { icon: 'warning', color: '#FF8391' }, paused: { icon: 'pause', color: BLOCK.light }, resumed: { icon: 'light', color: BLOCK.light }, watch_hit: { icon: 'bell', color: BLOCK.light },
+const MARK: Partial<Record<CircleEvent['kind'], IconName>> = {
+  arrive: 'pin', leave: 'leave', heading: 'directions', check_in: 'checkIn', buzz: 'buzz', ask: 'ask', passed: 'flag', nearly: 'pin',
+  late: 'timer', stopped: 'pause', quiet: 'warning', battery_low: 'battery', speeding: 'gauge', joined: 'invite', sos: 'warning',
+  paused: 'pause', resumed: 'live', watch_hit: 'ring', city: 'globe', planned: 'trips', meet: 'people', meet_there: 'people', missed: 'clock',
 };
-
-function Mark({ kind }: { kind: CircleEvent['kind'] }) {
-  const m = MARK[kind] ?? { icon: 'people' as const, color: BLOCK.drives };
-  return (
-    <Badge icon={m.icon} color={m.color} />
-  );
-}
+const WORRY: CircleEvent['kind'][] = ['sos', 'late', 'stopped', 'quiet', 'missed'];
 
 function Drives({ circle, drives, now }: { circle: Circle; drives: Drive[]; now: number }) {
   const c = useColors();
@@ -66,17 +57,17 @@ function Drives({ circle, drives, now }: { circle: Circle; drives: Drive[]; now:
     <>
       <Panel title="This week">
         {people.map(({ m, count, distance, top }, i) => (
-          <View key={m.userId} style={{ paddingVertical: 13, gap: 8, borderBottomWidth: i === people.length - 1 ? 0 : 1, borderBottomColor: c.line }}>
+          <View key={m.userId} style={{ paddingVertical: 13, gap: 8, borderBottomWidth: i === people.length - 1 ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Door name={m.name} color={m.color} sign={m.sign} size={28} />
+              <Arch name={m.name} color={m.color} sign={m.sign} size={28} />
               <View style={{ flex: 1 }}>
                 <Txt kind="strong">{m.name}</Txt>
                 <Txt kind="small" muted>{count === 1 ? '1 drive' : `${count} drives`}, top speed {formatSpeed(top)}</Txt>
               </View>
-              <Txt style={{ fontFamily: font.black, fontSize: 22, lineHeight: 28 }}>{formatDistance(distance)}</Txt>
+              <Txt kind="heading" accessibilityRole="text" style={{ fontFamily: font.medium }}>{formatDistance(distance)}</Txt>
             </View>
-            <View style={{ height: 10, borderRadius: 5, backgroundColor: c.sunken }}>
-              <View style={{ height: 10, borderRadius: 5, width: `${Math.max(4, (distance / most) * 100)}%`, backgroundColor: doorColor(m.color) }} />
+            <View style={{ height: 4, borderRadius: 2, backgroundColor: c.sunken }}>
+              <View style={{ height: 4, borderRadius: 2, width: `${Math.max(4, (distance / most) * 100)}%`, backgroundColor: personColor(m.color) }} />
             </View>
           </View>
         ))}
@@ -90,7 +81,7 @@ function Drives({ circle, drives, now }: { circle: Circle; drives: Drive[]; now:
             const route = d.fromPlace && d.toPlace ? `${d.fromPlace} to ${d.toPlace}` : d.toPlace ? `To ${d.toPlace}` : d.fromPlace ? `From ${d.fromPlace}` : 'Drive';
             return (
               <Row
-                key={d.id} left={<Door name={m?.name ?? '?'} color={m?.color ?? 'spruce'} sign={m?.sign} size={28} />}
+                key={d.id} left={<Arch name={m?.name ?? '?'} color={m?.color ?? 'spruce'} sign={m?.sign} size={28} />}
                 title={route} subtitle={`${m?.name ?? 'Someone'} at ${clock(d.startedAt)}. ${min} min, top speed ${formatSpeed(d.topSpeed)}`}
                 right={<Txt kind="strong">{formatDistance(d.distanceM)}</Txt>} last={i === day.items.length - 1}
               />
@@ -109,13 +100,16 @@ export default function ActivityScreen() {
   const now = useNow();
   const data = useStore((s) => s.data);
   const [tab, setTab] = useState<'news' | 'drives'>('news');
+  const circleId = circle?.id;
+  const newest = data.events[0]?.id;
+  useEffect(() => { if (circleId) useStore.getState().markBuzzSeen(`news:${circleId}`); }, [circleId, newest]);
   if (!circle || !me) return <NoCircle />;
 
   const events = data.events.filter((e) => e.circleId === circle.id);
   const nameOf = (uid: string | null) => circle.members.find((x) => x.userId === uid)?.name ?? 'someone';
 
   return (
-    <Page title="Activity">
+    <Page title="Activity" close="back">
       <Choice label="Show" value={tab} onChange={setTab} options={[{ value: 'news', label: 'Updates' }, { value: 'drives', label: 'Drives' }]} />
       {tab === 'drives' && <Drives circle={circle} drives={data.drives.filter((d) => d.circleId === circle.id)} now={now} />}
       {tab === 'news' && (
@@ -127,7 +121,7 @@ export default function ActivityScreen() {
           {byDay(events, (e) => e.createdAt, now).map((d) => (
             <Panel key={d.name} title={d.name}>
               {d.items.map((e, i) => (
-                <Row key={e.id} left={<Mark kind={e.kind} />} title={eventText(e, me.userId, nameOf)} subtitle={clock(e.createdAt)} last={i === d.items.length - 1} />
+                <Row key={e.id} left={<Badge icon={MARK[e.kind] ?? 'people'} alarm={WORRY.includes(e.kind)} />} title={eventText(e, me.userId, nameOf)} subtitle={clock(e.createdAt)} last={i === d.items.length - 1} />
               ))}
             </Panel>
           ))}

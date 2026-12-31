@@ -24,13 +24,13 @@ export default function ProfileScreen() {
   }
 
   return (
-    <Page title="Your door" close="back">
+    <Page title="You" close="back">
       <ProfileForm action="Save" onSaved={() => { say('Saved'); goBack(); }} />
-      <Txt kind="small" muted>People in all of your circles see the same name, number and door.</Txt>
+      <Txt kind="small" muted>People in all of your circles see the same name, number and colour.</Txt>
       {!demo && (
         <Panel title="Password" note="Signed in with Google? You can set one here to use your email as well.">
           <Field label="New password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="new-password" hint="At least 8 characters" style={{ marginTop: 2 }} />
-          <Button label="Change password" kind="quiet" onPress={() => void savePassword()} disabled={password.length < 8} style={{ marginVertical: 14 }} />
+          <Button label="Change password" kind="quiet" onPress={() => void savePassword()} disabled={password.length < 8} style={{ marginTop: 14 }} />
         </Panel>
       )}
       <Button label="Delete my account" kind="danger" onPress={remove} />

@@ -7,7 +7,7 @@ export type Member = {
   name: string;
   phone: string | null;
   color: string;
-  /** An emoji hung on the door instead of initials. */
+  /** An emoji to show instead of initials. */
   sign: string | null;
   role: Role;
   approximate: boolean;
@@ -56,6 +56,65 @@ export type Circle = {
   speedAlertKmh: number | null;
   members: Member[];
   places: Place[];
+  plans: Plan[];
+  meetups: Meetup[];
+  dailyChecks: DailyCheck[];
+};
+
+export type ItemKind = 'flight' | 'train' | 'bus' | 'car' | 'boat' | 'stay' | 'other';
+
+/** One line of a trip: a flight, a hotel, a dinner. Each end keeps its own time zone. */
+export type PlanItem = {
+  id: string;
+  planId: string;
+  kind: ItemKind;
+  title: string;
+  from: string | null;
+  to: string | null;
+  startsAt: string;
+  startsTz: string;
+  endsAt: string | null;
+  endsTz: string | null;
+  note: string | null;
+};
+export type ItemDraft = Omit<PlanItem, 'id' | 'planId'> & { id?: string };
+
+/** A trip that's coming up. Days are 'YYYY-MM-DD'. */
+export type Plan = {
+  id: string;
+  circleId: string;
+  title: string;
+  startsOn: string;
+  endsOn: string;
+  createdBy: string | null;
+  people: string[];
+  items: PlanItem[];
+};
+export type PlanDraft = Pick<Plan, 'title' | 'startsOn' | 'endsOn' | 'people'> & { id?: string };
+
+export type Meetup = {
+  id: string;
+  circleId: string;
+  name: string;
+  lat: number;
+  lng: number;
+  meetAt: string;
+  createdBy: string | null;
+  people: { userId: string; going: boolean; arrivedAt: string | null }[];
+};
+
+/** "I'll check in every day by nine." The circle is told if it doesn't happen. */
+export type DailyCheck = { userId: string; byTime: string; tz: string };
+
+/** The circle can only read this while its owner's SOS is on. */
+export type EmergencyCard = {
+  userId: string;
+  blood: string;
+  conditions: string;
+  medicines: string;
+  contactName: string;
+  contactPhone: string;
+  insurance: string;
 };
 
 export type Drive = {
@@ -75,7 +134,8 @@ export type EventKind =
   | 'joined' | 'left' | 'removed' | 'arrive' | 'leave' | 'check_in' | 'ask'
   | 'watch_hit' | 'paused' | 'resumed' | 'battery_low' | 'sos' | 'sos_end'
   | 'buzz' | 'heading' | 'speeding'
-  | 'passed' | 'nearly' | 'late' | 'stopped' | 'quiet';
+  | 'passed' | 'nearly' | 'late' | 'stopped' | 'quiet'
+  | 'city' | 'planned' | 'meet' | 'meet_there' | 'missed';
 
 /** A point on the way. The circle is told when its owner goes past. */
 export type Checkpoint = {
@@ -141,6 +201,7 @@ export type Snapshot = {
   drives: Drive[];
   checkpoints: Checkpoint[];
   journeys: Journey[];
+  cards: EmergencyCard[];
 };
 
 export type Fix = {

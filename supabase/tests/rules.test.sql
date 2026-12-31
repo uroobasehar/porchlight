@@ -21,6 +21,7 @@ create publication supabase_realtime;
 
 \ir ../migrations/20261229132426_porchlight_tables.sql
 \ir ../migrations/20261229153750_checkpoints_and_trips.sql
+\ir ../migrations/20261231154254_travel.sql
 
 -- Test helpers
 create schema t;
@@ -252,6 +253,92 @@ select t.ok((select count(*) from public.journeys) = 0, 'pausing ends a trip, so
 select public.set_sharing(t.id('home'), false, false);
 select t.fails($$select private.check_journeys()$$, 'the app cannot run the trip clock');
 
+\echo '— Planned trips'
+:omar insert into t.ids(k, v) values ('plan', public.save_plan(t.id('home'), null, ' Istanbul ', current_date + 3, current_date + 9, array[t.id('omar'), t.id('out')]));
+select t.ok((select title from public.plans) = 'Istanbul', 'a member can plan a trip');
+select t.ok((select array_agg(user_id) from public.plan_people) = array[t.id('omar')], 'someone outside the circle cannot be put on it');
+insert into t.ids(k, v) values ('flight', public.save_plan_item(t.id('plan'), null, 'flight', 'TK 709', 'Karachi', 'Istanbul', now() + interval '3 days', 'Asia/Karachi', now() + interval '3 days 6 hours', 'Europe/Istanbul', ' '));
+select t.ok((select note is null and starts_tz = 'Asia/Karachi' from public.plan_items), 'a flight keeps the time zone at each end');
+select t.fails($$select public.save_plan_item(t.id('plan'), null, 'stay', 'Hotel', null, null, now(), 'UTC', now() - interval '1 day', 'UTC', null)$$, 'plans cannot end before they start');
+select t.fails($$select public.save_plan(t.id('home'), null, 'Backwards', current_date, current_date - 1, null)$$, 'and neither can trips');
+:zoe select t.ok((select count(*) from public.plan_items) = 1, 'the circle sees the plans');
+select t.ok((select count(*) from public.events where kind = 'planned' and note = 'Istanbul') = 1, 'and hears about the trip');
+select t.fails($$select public.save_plan(t.id('home'), t.id('plan'), 'Mine now', current_date, current_date, null)$$, 'someone not on the trip cannot change it');
+select t.fails($$select public.save_plan_item(t.id('plan'), t.id('flight'), 'flight', 'X', null, null, now(), 'UTC', null, null, null)$$, 'or its plans');
+delete from public.plans; delete from public.plan_items;
+:nadia select t.ok((select count(*) from public.plan_items) = 1, 'or delete them');
+select public.save_plan(t.id('home'), t.id('plan'), 'Istanbul', current_date + 3, current_date + 9, array[t.id('omar'), t.id('zoe')]);
+:zoe select public.save_plan_item(t.id('plan'), t.id('flight'), 'flight', 'TK 710', 'Karachi', 'Istanbul', now() + interval '3 days', 'Asia/Karachi', null, null, 'Seat 12A');
+select t.ok((select title from public.plan_items) = 'TK 710', 'once added to the trip, they can');
+:out select t.ok((select count(*) from public.plans) + (select count(*) from public.plan_items) + (select count(*) from public.plan_people) = 0, 'an outsider sees no trips');
+select t.fails($$select public.save_plan(t.id('home'), null, 'Hi', current_date, current_date, null)$$, 'and cannot add one');
+select t.fails($$insert into public.plans (circle_id, title, starts_on, ends_on) values (t.id('home'), 'x', current_date, current_date)$$, 'nobody writes trips directly');
+
+\echo '— Meeting up'
+:nadia select public.set_sharing(t.id('home'), false, false);
+insert into t.ids(k, v) values ('meet', public.create_meetup(t.id('home'), 'Clock tower', 51.6000, -0.2000, now() + interval '1 hour'));
+:zoe select t.ok((select count(*) from public.events where kind = 'meet' and place_name = 'Clock tower' and note::timestamptz > now()) = 1, 'the circle hears where and when to meet');
+select public.answer_meetup(t.id('meet'), true);
+select public.set_sharing(t.id('home'), false, false);
+select public.report_location(51.6100, -0.2000, 10, 1, null, 0.5, false, now() - interval '20 seconds');
+select t.ok((select arrived_at is null from public.meetup_people where user_id = t.id('zoe')), 'a kilometre away is not there yet');
+select public.report_location(51.6005, -0.2000, 10, 1, null, 0.5, false, now() - interval '10 seconds');
+select t.ok((select arrived_at is not null from public.meetup_people where user_id = t.id('zoe')), 'getting close counts as there');
+select public.report_location(51.6004, -0.2000, 10, 1, null, 0.5, false, now() - interval '5 seconds');
+select t.ok((select count(*) from public.events where kind = 'meet_there') = 1, 'and is told once');
+delete from public.meetups;
+select t.ok((select count(*) from public.meetups) = 1, 'a member cannot cancel someone else''s meeting point');
+:out select t.fails($$select public.answer_meetup(t.id('meet'), true)$$, 'an outsider cannot answer');
+select t.fails($$select public.create_meetup(t.id('home'), 'x', 0, 0, now())$$, 'or set one');
+:nadia delete from public.meetups;
+select t.ok((select count(*) from public.meetup_people) = 0, 'its owner can cancel it');
+
+\echo '— Daily check-in'
+select public.set_daily_check(t.id('home'), '00:00', 'Asia/Karachi');
+select t.fails($$select public.set_daily_check(t.id('home'), '21:00', 'Mars/Olympus')$$, 'an unknown time zone is refused');
+select t.fails($$insert into public.daily_checks (circle_id, user_id, by_time, tz) values (t.id('home'), t.id('omar'), '09:00', 'UTC')$$, 'nobody sets one for someone else');
+reset role;
+select private.check_daily();
+select t.ok((select count(*) from public.events where kind = 'missed') = 0, 'setting it after today''s time starts tomorrow');
+update public.daily_checks set since = now() - interval '3 days', last_done_on = null;
+delete from public.events where kind = 'check_in' and actor_id = t.id('nadia');
+select private.check_daily(); select private.check_daily();
+select t.ok((select count(*) from public.events where kind = 'missed' and actor_id = t.id('nadia') and note = '00:00') = 1, 'a missed check-in is told once');
+update public.daily_checks set last_done_on = null;
+set role authenticated;
+:nadia select public.check_in(t.id('home'), 'All good');
+reset role;
+select private.check_daily();
+select t.ok((select count(*) from public.events where kind = 'missed') = 1, 'checking in that day keeps it quiet');
+set role authenticated;
+:zoe delete from public.daily_checks;
+select t.ok((select count(*) from public.daily_checks) = 1, 'the circle can see it but not switch it off');
+:nadia delete from public.daily_checks;
+select t.ok((select count(*) from public.daily_checks) = 0, 'its owner can');
+select t.fails($$select private.check_daily()$$, 'the app cannot run the daily clock');
+
+\echo '— Emergency card'
+insert into public.emergency_cards (user_id, blood, medicines) values (t.id('nadia'), 'O+', 'Penicillin allergy');
+select t.fails($$insert into public.emergency_cards (user_id, blood) values (t.id('zoe'), 'A')$$, 'cannot write someone else''s card');
+:zoe select t.ok((select count(*) from public.emergency_cards) = 0, 'the circle cannot read a card on a normal day');
+:nadia select public.start_sos(t.id('home'), 51.5, -0.1);
+:zoe select t.ok((select blood from public.emergency_cards) = 'O+', 'it can while their SOS is on');
+:out select t.ok((select count(*) from public.emergency_cards) = 0, 'an outsider still cannot');
+:nadia select public.end_sos(t.id('home'));
+:zoe select t.ok((select count(*) from public.emergency_cards) = 0, 'and it closes again when the SOS ends');
+update public.emergency_cards set blood = 'X';
+
+\echo '— New cities'
+:zoe select public.announce_city('Istanbul', 'Turkey'); select public.announce_city('Istanbul', 'Turkey'); select public.announce_city('Ankara', 'Turkey');
+select t.ok((select count(*) from public.events where kind = 'city' and note = 'Istanbul, Turkey') = 1, 'reaching a city is told once, and not too often');
+select public.set_sharing(t.id('home'), false, true);
+reset role;
+update public.events set created_at = now() - interval '1 hour' where kind = 'city';
+set role authenticated;
+:zoe select public.announce_city('Ankara', 'Turkey');
+select t.ok((select count(*) from public.events where kind = 'city') = 1, 'a paused circle is not told');
+select public.set_sharing(t.id('home'), false, false);
+
 \echo '— Roles and leaving'
 :zoe select t.fails($$select public.remove_member(t.id('home'), t.id('omar'))$$, 'member cannot remove people');
 select t.fails($$select public.set_role(t.id('home'), t.id('zoe'), 'owner')$$, 'member cannot promote themselves');
@@ -262,6 +349,7 @@ select t.ok((select count(*) from public.places where name = 'Hacked') = 0, 'mem
 select public.remove_member(t.id('home'), t.id('omar'));
 :omar select t.ok((select count(*) from public.member_states where circle_id = t.id('home')) = 0, 'a removed person sees nothing more');
 select t.ok((select count(*) from public.events where circle_id = t.id('home')) = 0, 'not even past activity');
+select t.ok((select count(*) from public.plans where circle_id = t.id('home')) = 0, 'or planned trips');
 :zoe select t.ok((select count(*) from public.member_states where user_id = t.id('omar')) = 0, 'and their position is gone');
 :nadia select public.leave_circle(t.id('home'));
 :zoe select t.ok((select role from public.circle_members where user_id = t.id('zoe')) = 'owner', 'ownership passes on when the owner leaves');

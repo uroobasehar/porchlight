@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Door } from '@/components/Door';
+import { Arch } from '@/components/Arch';
 import { Button, Field, goBack, Page, Txt } from '@/components/ui';
 import { cleanCode, prettyCode } from '@/lib/links';
 import { useStore } from '@/lib/store';
@@ -38,7 +38,7 @@ export default function JoinCircle() {
       <Field
         label="Invite code" value={code.length > 4 ? prettyCode(code) : code} onChangeText={(t) => { setCode(cleanCode(t)); setFound(null); }}
         placeholder="ABCD 2345" autoCapitalize="characters" autoCorrect={false} autoFocus={!params.code}
-        style={{ fontFamily: font.bold, fontSize: 26, letterSpacing: 3, minHeight: 60 }}
+        style={{ fontFamily: font.medium, fontSize: 25, letterSpacing: 4, minHeight: 60 }}
       />
       {found === 'none' && <Txt>That code doesn’t work. It may have expired or been used up. Ask for a new one.</Txt>}
       {invite && (
@@ -48,7 +48,7 @@ export default function JoinCircle() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               {invite.members.map((m, i) => (
                 <View key={i} style={{ alignItems: 'center', gap: 4, minWidth: 70 }}>
-                  <Door name={m.name} color={m.color} sign={m.sign} size={46} />
+                  <Arch name={m.name} color={m.color} sign={m.sign} size={40} />
                   <Txt kind="small">{m.name}</Txt>
                 </View>
               ))}

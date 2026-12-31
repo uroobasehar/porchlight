@@ -1,10 +1,10 @@
 import { Camera, GeoJSONSource, Layer, Map, Marker, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
-import { MAP_STYLE } from '@/lib/env';
+import { StyleSheet, View } from 'react-native';
 import { offset, type LatLng } from '@/lib/geo';
+import { mapStyle } from '@/lib/map-style';
 import { font, useColors } from '@/lib/theme';
-import { Door } from './Door';
+import { Arch } from './Arch';
 import { Flag } from './Flag';
 import { Icon } from './Icon';
 import type { LiveMapProps, PlacePickerProps } from './map-types';
@@ -26,23 +26,24 @@ function Discs({ id, shapes }: { id: string; shapes: GeoJSON.Feature[] }) {
   const data = useMemo<GeoJSON.FeatureCollection>(() => ({ type: 'FeatureCollection', features: shapes }), [shapes]);
   return (
     <GeoJSONSource id={id} data={data}>
-      <Layer id={`${id}-fill`} type="fill" paint={{ 'fill-color': ['match', ['get', 'kind'], 'place', c.lamp, c.muted], 'fill-opacity': 0.24 }} />
-      <Layer id={`${id}-line`} type="line" paint={{ 'line-color': c.text, 'line-width': 1.5, 'line-opacity': 0.55 }} />
+      <Layer id={`${id}-fill`} type="fill" paint={{ 'fill-color': ['match', ['get', 'kind'], 'place', c.action, c.muted], 'fill-opacity': 0.13 }} />
+      <Layer id={`${id}-line`} type="line" paint={{ 'line-color': c.action, 'line-width': 1.2, 'line-opacity': 0.55 }} />
     </GeoJSONSource>
   );
 }
 
 const base = { logo: false, compass: false, touchPitch: false, touchRotate: false } as const;
 
-export function NativeMap({ people, places, flags = [], focusId, recentre = 0, pad, onPressPerson, onLongPress }: LiveMapProps) {
+export function NativeMap({ people, places, flags = [], spots = [], fit, focusId, recentre = 0, pad, onPressPerson, onLongPress }: LiveMapProps) {
   const c = useColors();
-  const scheme = useColorScheme();
+  const style = useMemo(() => mapStyle(c), [c]);
   const camera = useRef<CameraRef>(null);
   const [ready, setReady] = useState(false);
   const focus = people.find((p) => p.id === focusId);
-  const who = people.map((p) => p.id).sort().join();
-  const latest = useRef(people);
-  useEffect(() => { latest.current = people; });
+  const shown = fit ? people.filter((p) => fit.includes(p.id)) : people;
+  const who = shown.map((p) => p.id).sort().join();
+  const latest = useRef(shown);
+  useEffect(() => { latest.current = shown; });
 
   // Fit everyone when the circle changes or the button is pressed, but not on every small move.
   useEffect(() => {
@@ -52,7 +53,7 @@ export function NativeMap({ people, places, flags = [], focusId, recentre = 0, p
     const lats = pts.map((p) => p.lat);
     const lngs = pts.map((p) => p.lng);
     camera.current?.fitBounds([Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)], {
-      padding: { top: pad.top + 62, bottom: pad.bottom + 24, left: 48, right: 48 }, duration: 700,
+      padding: { top: pad.top + 62, bottom: pad.bottom + 24, left: 40, right: 74 }, duration: 700,
     });
   }, [ready, focusId, who, recentre, pad.top, pad.bottom]);
 
@@ -68,12 +69,12 @@ export function NativeMap({ people, places, flags = [], focusId, recentre = 0, p
     ...people.filter((p) => p.approximate).map((p) => disc(p, 1100, 'rough')),
   ], [places, people]);
 
-  const start = focus ?? people[0] ?? places[0];
+  const start = focus ?? shown[0] ?? places[0] ?? spots[0];
   return (
     <Map
       {...base}
       style={StyleSheet.absoluteFill}
-      mapStyle={scheme === 'dark' ? MAP_STYLE.dark : MAP_STYLE.light}
+      mapStyle={style}
       attributionPosition={{ bottom: pad.bottom + 6, left: 8 }}
       onLongPress={({ nativeEvent: e }) => onLongPress?.({ lng: e.lngLat[0], lat: e.lngLat[1] })}
       onDidFinishLoadingMap={() => setReady(true)}>
@@ -97,10 +98,17 @@ export function NativeMap({ people, places, flags = [], focusId, recentre = 0, p
           <View pointerEvents="none" style={[styles.place, { backgroundColor: c.surface }]}><Txt kind="small" numberOfLines={1} style={[styles.placeName, { maxWidth: 120 }]}>{f.name}</Txt></View>
         </Marker>
       ))}
+      {spots.map((s) => (
+        <Marker key={`spot-${s.id}`} id={`spot-${s.id}`} lngLat={at(s)} anchor="center">
+          <View pointerEvents="none" accessible accessibilityLabel={`Meeting point, ${s.name}`} style={[styles.spot, { backgroundColor: c.action, borderColor: c.surface }]}>
+            <Icon name="people" size={15} color={c.onAction} />
+          </View>
+        </Marker>
+      ))}
       {[...people].sort((a, b) => b.lat - a.lat).map((p) => (
         <Marker key={p.id} id={p.id} lngLat={at(p)} anchor="bottom" onPress={() => onPressPerson?.(p.id)}>
           <View accessible accessibilityRole="button" accessibilityLabel={`${p.name}. ${p.line}`}>
-            <Door name={p.name} color={p.color} sign={p.sign} light={p.light} size={38} pop />
+            <Arch name={p.name} color={p.color} sign={p.sign} light={p.light} size={36} pop />
           </View>
         </Marker>
       ))}
@@ -111,7 +119,7 @@ export function NativeMap({ people, places, flags = [], focusId, recentre = 0, p
 /** Drag the map under a fixed pin. */
 export function NativePlacePicker({ value, radiusM, onChange }: PlacePickerProps) {
   const c = useColors();
-  const scheme = useColorScheme();
+  const style = useMemo(() => mapStyle(c), [c]);
   const camera = useRef<CameraRef>(null);
   const own = useRef(value);
   const [first] = useState(value);
@@ -129,7 +137,7 @@ export function NativePlacePicker({ value, radiusM, onChange }: PlacePickerProps
       <Map
         {...base}
         style={StyleSheet.absoluteFill}
-        mapStyle={scheme === 'dark' ? MAP_STYLE.dark : MAP_STYLE.light}
+        mapStyle={style}
         onRegionDidChange={({ nativeEvent: e }) => {
           if (!e.userInteraction) return;
           own.current = { lng: e.center[0], lat: e.center[1] };
@@ -139,7 +147,7 @@ export function NativePlacePicker({ value, radiusM, onChange }: PlacePickerProps
         <Discs id="spot" shapes={shapes} />
       </Map>
       <View pointerEvents="none" style={styles.centre}>
-        <View style={[styles.pin, { backgroundColor: c.text, borderColor: c.surface }]} />
+        <View style={[styles.pin, { backgroundColor: c.action, borderColor: c.surface }]} />
       </View>
     </View>
   );
@@ -147,7 +155,8 @@ export function NativePlacePicker({ value, radiusM, onChange }: PlacePickerProps
 
 const styles = StyleSheet.create({
   place: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, marginTop: 3 },
-  placeName: { fontFamily: font.bold, fontSize: 12, lineHeight: 16 },
+  spot: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
+  placeName: { fontFamily: font.medium, fontSize: 12, lineHeight: 16 },
   centre: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' },
   pin: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 },
 });

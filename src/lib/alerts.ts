@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform, Vibration } from 'react-native';
 import { formatDistance, formatSpeed } from './geo';
 import { hasPush, notifications } from './push';
+import { clock } from './time';
 import type { CircleEvent, EventKind } from './types';
 
 /**
@@ -15,9 +16,9 @@ import type { CircleEvent, EventKind } from './types';
  */
 
 const QUIET: EventKind[] = ['left', 'removed', 'paused', 'resumed'];
-const LOUD: EventKind[] = ['buzz', 'ask', 'sos', 'late', 'stopped', 'quiet'];
+const LOUD: EventKind[] = ['buzz', 'ask', 'sos', 'late', 'stopped', 'quiet', 'meet', 'missed'];
 /** These also get a banner while the app is open. */
-const BANNER: EventKind[] = [...LOUD, 'passed', 'nearly', 'arrive', 'watch_hit'];
+const BANNER: EventKind[] = [...LOUD, 'passed', 'nearly', 'arrive', 'watch_hit', 'city', 'planned', 'meet_there'];
 const done = new Set<string>();
 const key = (userId: string) => `alerts-seen:${userId}`;
 
@@ -40,6 +41,11 @@ export function alertText(e: CircleEvent, circleName: string): { title: string; 
     case 'stopped': return say(`${who} has been stopped for 15 minutes on the way`);
     case 'quiet': return say(`${who}’s phone hasn’t sent a location for 20 minutes, in the middle of a trip`);
     case 'speeding': return say(`${who} is driving at ${formatSpeed(Number(e.note) / 3.6)}`);
+    case 'city': return say(`${who} is now in ${e.note}`);
+    case 'planned': return say(`${who} planned a trip: ${e.note}`);
+    case 'meet': return say(`${who} wants to meet at ${place}${e.note ? `, ${clock(e.note)}` : ''}`);
+    case 'meet_there': return say(`${who} is at ${place}`);
+    case 'missed': return say(`${who} hasn’t checked in today, and said they would by ${e.note}`);
     case 'battery_low': return say(`${who}’s phone is low on battery`);
     case 'sos_end': return say(`${who} ended the SOS`);
     case 'joined': return say(`${who} joined the circle`);

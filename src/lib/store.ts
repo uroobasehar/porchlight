@@ -8,6 +8,9 @@ import type { Backend } from './backend/types';
 import { getAccess, setPace, startSharing, stopSharing, type LocationAccess } from './location-task';
 import { registerPhone, unregisterPhone } from './push';
 import { supabase } from './supabase';
+import { clearReminders, setReminders } from './reminders';
+import { loadLook } from './theme';
+import { myZone } from './time';
 import type { Circle, CircleEvent, Member, Snapshot } from './types';
 
 export type Phase = 'loading' | 'offline' | 'signedOut' | 'needsProfile' | 'needsLocation' | 'ready';
@@ -23,6 +26,8 @@ type Store = {
   data: Snapshot;
   circleId: string | null;
   access: LocationAccess;
+  /** Set while the server can't be reached: when what's on screen was last true. */
+  offlineSince: string | null;
   /** A code from an invite link, kept until the person has finished signing up. */
   pendingCode: string | null;
   toast: { text: string; bad: boolean; id: number } | null;
@@ -52,16 +57,49 @@ type Store = {
   run: <T>(fn: (b: Backend) => Promise<T>, done?: string) => Promise<{ ok: true; value: T } | { ok: false }>;
 };
 
-const empty: Snapshot = { me: null, circles: [], events: [], watches: [], drives: [], checkpoints: [], journeys: [] };
+const empty: Snapshot = { me: null, circles: [], events: [], watches: [], drives: [], checkpoints: [], journeys: [], cards: [] };
+const CACHE = 'last-seen';
 let backend: Backend | null = null;
 let unsubscribe = () => {};
 let userId: string | null = null;
 let toastId = 0;
+let savedAt = 0;
+
+/** What was on screen last time, for opening the app on a plane or a mountain. Kept only on this phone. */
+async function readCache(id: string): Promise<{ data: Snapshot; at: string } | null> {
+  const saved = JSON.parse((await AsyncStorage.getItem(CACHE)) ?? 'null') as { id: string; data: Snapshot; at: string } | null;
+  return saved?.id === id && Array.isArray(saved.data.cards) ? saved : null;
+}
+
+/** Whose session is on this phone, even if it can't be refreshed right now. */
+async function savedUser(): Promise<string | null> {
+  try {
+    const key = (await AsyncStorage.getAllKeys()).find((k) => /^sb-.+-auth-token$/.test(k));
+    return key ? ((JSON.parse((await AsyncStorage.getItem(key)) ?? 'null') as { user?: { id?: string } } | null)?.user?.id ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const useStore = create<Store>((set, get) => {
+  /** Puts news from the server on screen. */
   const show = (data: Snapshot) => {
+    if (get().offlineSince) set({ offlineSince: null });
     if (data.me) {
       const id = data.me.id;
+      if (!get().demo && id === userId) {
+        void setReminders(data).catch(() => {});
+        if (Date.now() - savedAt > 5_000) {
+          savedAt = Date.now();
+          AsyncStorage.setItem(CACHE, JSON.stringify({ id, at: new Date().toISOString(), data })).catch(() => {});
+        }
+        // A daily check-in follows the clock where the person is, so move it along when they travel.
+        const zone = myZone();
+        for (const c of data.circles) {
+          const check = c.dailyChecks.find((d) => d.userId === id);
+          if (check && check.tz !== zone) void backend?.setDailyCheck(c.id, { byTime: check.byTime, tz: zone }).catch(() => {});
+        }
+      }
       // Report more often while there's something on the road to catch.
       if (!get().demo && id === userId) {
         void setPace(data.journeys.some((j) => j.userId === id) || data.checkpoints.some((p) => p.userId === id && p.armed && !p.everyTime)).catch(() => {});
@@ -84,11 +122,21 @@ export const useStore = create<Store>((set, get) => {
   async function connect(next: Backend, demo: boolean) {
     unsubscribe();
     backend = next;
-    const first = await next.load();
-    if (first.me) await startFresh(first.me.id, first.events, demo).catch(() => {});
-    show(first);
-    unsubscribe = next.subscribe(show);
     set({ demo });
+    const saved = !demo && userId ? await readCache(userId).catch(() => null) : null;
+    if (saved) {
+      // Start with what was on screen last time. The server's answer replaces it when it comes.
+      const { circles } = saved.data;
+      set((s) => ({ data: saved.data, circleId: circles.some((c) => c.id === s.circleId) ? s.circleId : (circles[0]?.id ?? null) }));
+      const offline = () => { if (backend === next && get().data === saved.data) set({ offlineSince: saved.at }); };
+      setTimeout(offline, 6_000);
+      next.load().then((data) => { if (backend === next) show(data); }).catch(offline);
+    } else {
+      const first = await next.load();
+      if (first.me) await startFresh(first.me.id, first.events, demo).catch(() => {});
+      show(first);
+    }
+    unsubscribe = next.subscribe(show);
     await advance();
   }
 
@@ -110,7 +158,7 @@ export const useStore = create<Store>((set, get) => {
     unsubscribe = () => {};
     backend = null;
     userId = null;
-    set({ phase: 'signedOut', demo: false, data: empty, circleId: null, incoming: null });
+    set({ phase: 'signedOut', demo: false, data: empty, circleId: null, incoming: null, offlineSince: null });
   }
 
   return {
@@ -119,6 +167,7 @@ export const useStore = create<Store>((set, get) => {
     data: empty,
     circleId: null,
     access: 'unasked',
+    offlineSince: null,
     pendingCode: null,
     toast: null,
     incoming: null,
@@ -127,16 +176,30 @@ export const useStore = create<Store>((set, get) => {
     question: null,
 
     boot() {
+      void loadLook();
       AsyncStorage.multiGet(['buzz-seen', 'my-buzzes']).then((rows) => {
         const [seen, mine] = rows.map(([, v]) => v);
         set({ buzzSeen: seen ? JSON.parse(seen) : {}, myBuzzes: mine ? JSON.parse(mine) : [] });
       }).catch(() => {});
       if (!supabase) return set({ phase: 'signedOut' });
       const db = supabase;
+      const openSaved = async (orLeave: boolean) => {
+        const saved = await savedUser();
+        if (!saved) return orLeave ? disconnect() : undefined;
+        if (saved === userId) return;
+        userId = saved;
+        await connect(createSupabaseBackend(db, saved), false).catch(() => set({ phase: 'offline' }));
+      };
+      // Without a signal the check below can take half a minute.
+      setTimeout(() => { if (get().phase === 'loading' && !userId) void openSaved(false); }, 3_000);
       db.auth.onAuthStateChange((_event, session) => {
         const id = session?.user.id ?? null;
         if (get().demo || (id && id === userId)) return;
-        if (!id) return disconnect();
+        if (!id) {
+          // With no signal an old session can't be renewed, but its owner is still signed in.
+          setTimeout(() => { void openSaved(true); }, 0);
+          return;
+        }
         userId = id;
         // Supabase asks that other calls wait until this callback has returned.
         // Someone who opens the app without a signal is still signed in, so don't show the welcome page.
@@ -149,6 +212,8 @@ export const useStore = create<Store>((set, get) => {
     async signOut() {
       if (get().demo) return disconnect();
       await stopSharing().catch(() => {});
+      await clearReminders().catch(() => {});
+      await AsyncStorage.removeItem(CACHE).catch(() => {});
       await unregisterPhone().catch(() => {});
       await supabase?.auth.signOut({ scope: 'local' });
       disconnect();
@@ -162,7 +227,9 @@ export const useStore = create<Store>((set, get) => {
     async refresh() {
       const b = backend;
       const data = await b?.load().catch(() => null);
-      if (data && backend === b) show(data);
+      if (backend !== b || !b) return;
+      if (data) show(data);
+      else set((s) => ({ offlineSince: s.offlineSince ?? new Date().toISOString() }));
     },
 
     async finishSetup() {

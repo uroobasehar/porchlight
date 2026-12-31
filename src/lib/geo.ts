@@ -41,7 +41,7 @@ export function formatDistance(m: number): string {
   if (miles && m < 160) return `${Math.max(100, Math.round((m * 3.281) / 50) * 50)} ft`;
   if (!miles && m < 950) return `${Math.max(50, Math.round(m / 50) * 50)} m`;
   const n = m / (miles ? 1609.34 : 1000);
-  return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${miles ? 'mi' : 'km'}`;
+  return `${n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString()} ${miles ? 'mi' : 'km'}`;
 }
 
 /** Takes metres per second. */

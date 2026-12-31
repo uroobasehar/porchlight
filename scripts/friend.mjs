@@ -84,6 +84,38 @@ const commands = {
     const [circle] = need('circles', await db.from('circles').select('id'));
     need('trip', await db.rpc('start_journey', { p_circle: circle.id, p_due_at: new Date(Date.now() + 5000).toISOString() }));
   },
+  // Asks everyone to meet where the emulator's phone starts out.
+  async meet() {
+    const { db } = await friend();
+    const [circle] = need('circles', await db.from('circles').select('id'));
+    need('meetup', await db.rpc('create_meetup', { p_circle: circle.id, p_name: arg, p_lat: 51.4531, p_lng: -0.1489, p_at: new Date(Date.now() + 20 * 60_000).toISOString() }));
+  },
+  async there() {
+    const { db, user } = await friend();
+    const people = need('answers', await db.from('meetup_people').select('user_id, going, arrived_at').neq('user_id', user.id));
+    if (!people.some((p) => p.arrived_at)) fail('there', `not there yet: ${JSON.stringify(people)}`);
+    console.log('there');
+  },
+  // Checks that a flight added in the app has reached the friend.
+  async planned() {
+    const { db } = await friend();
+    const plans = need('plans', await db.from('plans').select('title, plan_people(user_id), plan_items(title, to_name, starts_at, starts_tz)'));
+    const found = plans.flatMap((p) => p.plan_items).find((i) => i.title === arg);
+    if (!found) fail('planned', JSON.stringify(plans));
+    console.log(`${found.title} to ${found.to_name}, ${found.starts_at} ${found.starts_tz}`);
+  },
+  async city() {
+    const { db, user } = await friend();
+    const events = need('events', await db.from('events').select('note').eq('kind', 'city').neq('actor_id', user.id));
+    if (!events.some((e) => e.note.includes(arg))) fail('city', `not in ${arg} yet: ${JSON.stringify(events)}`);
+    console.log(events[0].note);
+  },
+  // Promises to check in within a couple of minutes, then doesn't.
+  async promise() {
+    const { db } = await friend();
+    const [circle] = need('circles', await db.from('circles').select('id'));
+    need('daily check', await db.rpc('set_daily_check', { p_circle: circle.id, p_by: new Date(Date.now() + 90_000).toISOString().slice(11, 16), p_tz: 'UTC' }));
+  },
   async cleanup() {
     for (const who of ['app', 'friend']) {
       const { db, error } = await signIn(who);
@@ -94,6 +126,6 @@ const commands = {
   credentials() { console.log(`${email('app')} ${password}`); },
 };
 
-if (!commands[cmd]) fail('usage', 'friend.mjs setup | buzz <text> | check <text> | drive <name> | point | passed <name> | late | cleanup | credentials');
+if (!commands[cmd]) fail('usage', 'friend.mjs setup | buzz <text> | check <text> | drive <name> | point | passed <name> | late | meet <name> | there | planned <title> | city <name> | promise | cleanup | credentials');
 await commands[cmd]();
 process.exit(0);

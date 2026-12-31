@@ -7,7 +7,7 @@ import { formatSpeed, miles } from '@/lib/geo';
 import { useStore } from '@/lib/store';
 import { CIRCLE_SIGNS } from '@/lib/theme';
 
-const IDEAS = [['Family', '🏡'], ['Close friends', '❤️'], ['Road trip', '🚗'], ['Housemates', '🐾']] as const;
+const IDEAS = [['Family', '🏡'], ['Close friends', '❤️'], ['Travel crew', '✈️'], ['Road trip', '🚗']] as const;
 /** In km/h. Round numbers where people use miles, too. */
 const LIMITS = miles ? [80, 97, 113, 129] : [80, 100, 110, 120, 130];
 

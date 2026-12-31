@@ -37,6 +37,11 @@ function message(e: EventRow): string | null {
     case 'stopped': return `${who} has been stopped for 15 minutes on the way`;
     case 'quiet': return `${who}'s phone hasn't sent a location for 20 minutes, in the middle of a trip`;
     case 'speeding': return `${who} is driving at ${e.note} km/h`;
+    case 'city': return `${who} is now in ${e.note}`;
+    case 'planned': return `${who} planned a trip: ${e.note}`;
+    case 'meet': return `${who} wants to meet at ${place}`;
+    case 'meet_there': return `${who} is at ${place}, where you're meeting`;
+    case 'missed': return `${who} hasn't checked in today, and said they would by ${e.note}`;
     case 'sos': return `${who} needs help. Open to see where they are.`;
     case 'sos_end': return `${who} ended the SOS`;
     default: return null;
@@ -81,7 +86,7 @@ export default {
     if (!tokens?.length) return new Response('no phones');
 
     const sos = e.kind === 'sos';
-    const loud = sos || ['buzz', 'ask', 'late', 'stopped', 'quiet'].includes(e.kind);
+    const loud = sos || ['buzz', 'ask', 'late', 'stopped', 'quiet', 'meet', 'missed'].includes(e.kind);
     const messages = tokens.map(({ token }) => ({
       to: token,
       title: sos ? `SOS from ${e.actor_name}` : circle?.name,

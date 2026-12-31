@@ -137,25 +137,46 @@ def until(what, attempt, seconds, at=None):
     raise AssertionError(f'{what} did not happen in {seconds}s. {last}')
 
 
+def fill_below(label, value):
+    """Fills in a box that may be further down the page."""
+    for _ in range(6):
+        if any(label in l for l, _x, _y in nodes(fields=True)):
+            return fill(label, value)
+        scroll()
+    fill(label, value)
+
+
+def look(theme, mode):
+    """Changes the theme, then shows it on the map."""
+    tap('Circle', exact=True), tap_below('Look', exact=True), wait('Same as phone'), tap(mode, exact=True), tap(theme, exact=True)
+    picture(f'look-{theme.lower().replace(" ", "-")}'), back()
+    tap('Map', exact=True), time.sleep(6), picture(f'map-{theme.lower().replace(" ", "-")}-{mode.lower()}')
+
+
 def demo():
     # The label appears only once the JavaScript has loaded and drawn.
-    wait('See who', 120), time.sleep(3), picture('welcome')
+    wait('Stay close', 120), time.sleep(4), picture('welcome')
     tap_below('Look around with a demo family')
-    wait('Nadia'), wait('Walking'), time.sleep(8), picture('map')
-    tap('Hey!'), wait('buzzed Family'), picture('buzz-arrives'), tap('Dismiss')
-    tap('Buzz', exact=True), wait('Buzz Family'), picture('buzz')
-    tap('Map', exact=True), tap('Set off'), wait('Where are you off to?'), picture('trip')
-    tap('Add a checkpoint'), wait('Drop a point'), time.sleep(4), picture('checkpoint'), back(), back()
-    tap('Invite', exact=True), wait('Send invite'), picture('invite'), back()
+    wait('live now'), wait('Nadia'), time.sleep(9), picture('map')
+    tap('Sana, In Istanbul'), wait('WhatsApp'), time.sleep(6), picture('someone-abroad'), back()
     tap('Show the whole list'), picture('list'), tap('On the way to Home'), wait('Directions'), time.sleep(4), picture('member'), back()
     tap('Show more of the map')
-    tap('Places', exact=True), tap('Add a place'), wait('Use where I am now'), time.sleep(4), picture('place'), back()
-    tap('Activity', exact=True), wait('Today'), tap('Drives', exact=True), wait('This week'), picture('drives')
-    tap('Circle', exact=True), wait('Invite someone'), picture('circle')
-    tap('Map', exact=True), tap('Add a circle'), wait('Your circles'), picture('circles'), back()
-    tap('SOS'), wait('Press and hold'), picture('sos'), back()
+    tap('Trips', exact=True), wait('Plan a trip'), picture('trips'), tap('Istanbul, In 3 days'), wait('Add to the plan'), time.sleep(3), picture('plan'), back()
+    tap('Buzz', exact=True), wait('Buzz Family'), tap('Hey!'), wait('buzzed Family'), picture('buzz'), tap('Dismiss')
+    tap('Map', exact=True), tap('Set off'), wait('Where are you off to?'), picture('set-off')
+    tap('Add a checkpoint'), wait('Drop a point'), time.sleep(4), picture('checkpoint'), back(), back()
+    tap('Meet up'), wait('Pick a spot'), time.sleep(4), picture('meet'), back()
+    tap('SOS. Opens'), wait('Press and hold'), picture('sos'), back()
+    tap('Activity'), wait('Today'), tap('Drives', exact=True), wait('This week'), picture('drives'), back()
+    tap('Circle', exact=True), wait('This circle'), picture('circle')
+    tap('Places', exact=True), tap('Add a place'), wait('Use where I am now'), time.sleep(4), picture('place'), back(), back()
+    tap_below('Safety', exact=True), wait('Daily check-in'), picture('safety'), back()
+    look('Cedar', 'Light'), look('Night train', 'Dark'), look('Saffron', 'Light'), look('Rosewater', 'Dark'), look('Ink', 'Dark')
+    tap('Switch or add a circle'), wait('Your circles'), picture('circles'), tap('Travel crew'), wait('Coffee by the pitch'), time.sleep(4), picture('crew')
+    tap('Coffee by the pitch'), wait('There since'), time.sleep(3), picture('meeting-point'), back()
+    look('Harbour', 'Same as phone')
     tap('Circle', exact=True), tap_below('Close the demo')
-    wait('See who')
+    wait('Stay close')
 
 
 def live(package):
@@ -164,16 +185,16 @@ def live(package):
     email, password = friend('credentials').split()
     for p in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'POST_NOTIFICATIONS']:
         adb('shell', 'pm', 'grant', package, f'android.permission.{p}')
-    adb('emu', 'geo', 'fix', '-0.1489', '51.4531')
+    move(51.4531, -0.1489)
 
     tap_below('Continue with Google'), wait('switched on yet'), picture('google-off')
     time.sleep(5)
     # The button has to stay reachable while the keyboard is open.
     x, y = wait('Password', fields=True)
     adb('shell', 'input', 'tap', str(x), str(y)), time.sleep(2), picture('keyboard'), hide_keyboard()
-    fill('Email', email), fill('Password', password), picture('sign-up')
+    fill_below('Email', email), fill_below('Password', password), picture('sign-up')
     tap_below('Create my account')
-    wait('Which door is yours?', 60), fill('Name', 'Sam'), picture('door')
+    wait('Who are you?', 60), fill_below('Name', 'Sam'), picture('profile')
     tap_below('Continue', exact=True)
     wait('Start with a circle', 60), picture('no-circle')
 
@@ -182,16 +203,14 @@ def live(package):
     tap('Join Test street'), wait('Robin', 60)
     print('ok  signed up and joined a real circle by invite link')
 
-    tap('Call me')
+    tap('Buzz', exact=True), wait('Buzz Test street'), tap('Call me')
     print('ok  ', until('The friend getting the position and buzz', lambda: friend('check', 'Call me'), 90))
-    time.sleep(6), picture('real-circle')
-    tap('Buzz', exact=True)
     x, y = wait('Your own message', fields=True)
     adb('shell', 'input', 'tap', str(x), str(y)), time.sleep(2), adb('shell', 'input', 'text', 'Typed'), time.sleep(1), picture('typing')
-    hide_keyboard(), tap('Map', exact=True)
+    hide_keyboard(), tap('Map', exact=True), time.sleep(5), picture('real-circle')
 
     # A checkpoint, set in the app. The phone then jumps from one side of it to the other, as if on a fast road.
-    tap('Add a checkpoint'), wait('Drop a point'), fill('Name', 'Bridge'), time.sleep(2), picture('real-checkpoint')
+    tap('Add a checkpoint'), wait('Drop a point'), fill_below('Name', 'Bridge'), time.sleep(2), picture('real-checkpoint')
     tap_below('Add checkpoint', exact=True), wait('Checkpoints on', 30), picture('checkpoint-on')
     lat, lng, _name = until('The checkpoint reaching the server', lambda: friend('point'), 60).split(' ')
     lat, lng = float(lat), float(lng)
@@ -200,12 +219,40 @@ def live(package):
     until('The friend hearing about the checkpoint', lambda: friend('passed', 'Bridge'), 90, at=(lat, lng + 0.008))
     print('ok  driving past a checkpoint tells the other person')
     friend('drive', 'Toll-plaza')
-    wait('Robin passed Toll-plaza', 25), picture('friend-passed')
+    wait('Robin passed Toll-plaza', 25), picture('friend-passed'), tap('Dismiss')
     print('ok  and the app shows it when the other person passes theirs')
-    tap('Dismiss')
 
+    friend('meet', 'Clock-tower')
+    wait('wants to meet at Clock-tower', 25), picture('meet-asked'), tap('Dismiss')
+    tap('Clock-tower'), tap_below('I’m coming'), wait('You’re coming'), picture('meet-answered')
+    print('ok  ', until('The friend seeing us at the meeting point', lambda: friend('there'), 90), 'at the meeting point, by itself')
+    back()
+
+    tap('Trips', exact=True), tap('Plan a trip'), fill_below('Destination', 'Lisbon'), tap_below('Plan this trip')
+    wait('Add to the plan', 40), time.sleep(3), tap('Add to the plan'), wait('Flight number', fields=True)
+    fill_below('Flight number', 'TP123'), fill_below('To', 'Lisbon'), fill_below('Leaves at', '1420'), fill_below('Lands at', '1705'), picture('flight')
+    tap('Save', exact=True), wait('TP123', 40), time.sleep(2), picture('flight-planned')
+    print('ok  a flight planned in the app reaches the friend:', friend('planned', 'TP123'))
+    back(), tap('Map', exact=True)
+
+    print('ok   landed:', until('The friend hearing we are in Istanbul', lambda: friend('city', 'Istanbul'), 120, at=(41.0256, 28.9744)))
+    wait('Robin, '), time.sleep(8), picture('abroad')
+
+    # Opening the app with no connection, as on a plane.
+    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'), time.sleep(4)
+    adb('shell', 'am', 'force-stop', package), open_app(package)
+    wait('No connection', 60), wait('Robin'), picture('no-signal')
+    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable')
+    end = time.time() + 120
+    while any('No connection' in l for l, _x, _y in nodes()) and time.time() < end:
+        time.sleep(3)
+    assert not any('No connection' in l for l, _x, _y in nodes()), 'still offline two minutes after the signal came back'
+    print('ok  opens without a signal, and catches up when it returns')
+    pid = adb('shell', 'pidof', package, check=False).strip()
+
+    tap('Circle', exact=True), tap_below('Stay live', exact=True), wait('Location, all the time'), picture('stay-live'), back(), tap('Map', exact=True)
     friend('buzz', 'Hello-from-Robin')
-    wait('Hello-from-Robin', 25), picture('real-buzz')
+    wait('Hello-from-Robin', 40), picture('real-buzz')
     print('ok  a buzz shows up while the app is open')
 
     adb('shell', 'input', 'keyevent', 'HOME')
@@ -214,16 +261,25 @@ def live(package):
     friend('buzz', 'Second-buzz')
     until('A notification just after leaving the app', notified('Second-buzz'), 150)
     print('ok  a buzz becomes a notification when the app is in the background')
-    friend('late')
+    friend('late'), friend('promise')
     until('The late alert', notified('reached the end of their trip'), 240)
     print('ok  a trip that runs late raises the alarm by itself')
-    time.sleep(60)
+    until('The missed check-in', notified('checked in today'), 300)
+    print('ok  and so does a missed daily check-in')
     friend('buzz', 'Third-buzz')
     start = time.time()
-    until('A notification after two minutes in the background', notified('Third-buzz'), 240)
-    print(f'ok  and still does two minutes later (took {time.time() - start:.0f}s)')
+    until('A notification after minutes in the background', notified('Third-buzz'), 240)
+    print(f'ok  notifications still arrive minutes later (took {time.time() - start:.0f}s)')
     adb('shell', 'cmd', 'statusbar', 'expand-notifications'), time.sleep(2), picture('notification')
     adb('shell', 'cmd', 'statusbar', 'collapse')
+    alarms = adb('shell', 'dumpsys', 'alarm').count(package)
+    print(f'     {alarms} mentions of the app among the phone\'s alarms')
+    return pid
+
+
+def open_app(package):
+    adb('shell', 'monkey', '-p', package, '-c', 'android.intent.category.LAUNCHER', '1')
+    time.sleep(8)
 
 
 def main():
@@ -232,13 +288,14 @@ def main():
     adb('install', '-r', APK)
     package = next(p for p in re.findall(r'package:(\S+)', adb('shell', 'pm', 'list', 'packages', '-3')) if 'porchlight' in p)
     adb('logcat', '-c')
-    adb('shell', 'monkey', '-p', package, '-c', 'android.intent.category.LAUNCHER', '1')
-    time.sleep(8)
+    open_app(package)
     pid = adb('shell', 'pidof', package, check=False).strip()
     problem = None
     try:
         demo()
-        live(package)
+        if adb('shell', 'pidof', package, check=False).strip() != pid:
+            raise AssertionError('the app restarted during the demo')
+        pid = live(package)
         if adb('shell', 'pidof', package, check=False).strip() != pid:
             problem = 'the app restarted during the test'
     except Exception as e:  # noqa: BLE001 - reported below with the log

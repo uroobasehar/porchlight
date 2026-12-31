@@ -1,9 +1,9 @@
 import { Tabs } from 'expo-router';
 import { useMemo } from 'react';
-import { Icon, type IconName } from '@/components/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, type IconName } from '@/components/Icon';
 import { useStore } from '@/lib/store';
-import { BLOCK, BLOCK_INK, font, useColors } from '@/lib/theme';
+import { font, useColors } from '@/lib/theme';
 
 export default function TabLayout() {
   const c = useColors();
@@ -25,17 +25,16 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: c.action,
         tabBarInactiveTintColor: c.muted,
-        tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16 },
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.line, height: 60 + inset.bottom, paddingTop: 5 },
+        tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11.5, lineHeight: 15 },
+        tabBarStyle: { backgroundColor: c.bg, borderTopColor: c.line, height: 58 + inset.bottom, paddingTop: 5, elevation: 0 },
         sceneStyle: { backgroundColor: c.bg },
       }}>
       <Tabs.Screen name="index" options={tab('Map', 'map')} />
+      <Tabs.Screen name="trips" options={tab('Trips', 'trips')} />
       <Tabs.Screen
         name="buzz"
-        options={{ ...tab('Buzz', 'buzz'), tabBarBadge: unread ? Math.min(unread, 99) : undefined, tabBarBadgeStyle: { backgroundColor: BLOCK.buzz, color: BLOCK_INK, fontFamily: font.bold } }}
+        options={{ ...tab('Buzz', 'buzz'), tabBarBadge: unread ? Math.min(unread, 99) : undefined, tabBarBadgeStyle: { backgroundColor: c.action, color: c.onAction, fontFamily: font.semibold, fontSize: 11 } }}
       />
-      <Tabs.Screen name="activity" options={tab('Activity', 'activity')} />
-      <Tabs.Screen name="places" options={tab('Places', 'pin')} />
       <Tabs.Screen name="circle" options={tab('Circle', 'people')} />
     </Tabs>
   );

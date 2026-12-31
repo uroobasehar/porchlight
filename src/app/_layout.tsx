@@ -1,8 +1,6 @@
-import { Gabarito_400Regular } from '@expo-google-fonts/gabarito/400Regular';
-import { Gabarito_500Medium } from '@expo-google-fonts/gabarito/500Medium';
-import { Gabarito_600SemiBold } from '@expo-google-fonts/gabarito/600SemiBold';
-import { Gabarito_700Bold } from '@expo-google-fonts/gabarito/700Bold';
-import { Gabarito_900Black } from '@expo-google-fonts/gabarito/900Black';
+import { InstrumentSans_400Regular } from '@expo-google-fonts/instrument-sans/400Regular';
+import { InstrumentSans_500Medium } from '@expo-google-fonts/instrument-sans/500Medium';
+import { InstrumentSans_600SemiBold } from '@expo-google-fonts/instrument-sans/600SemiBold';
 import { useFonts } from 'expo-font';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -14,7 +12,7 @@ import { Overlays } from '@/components/Overlays';
 import { startSharing } from '@/lib/location-task';
 import { onNotificationTap } from '@/lib/push';
 import { useStore } from '@/lib/store';
-import { useColors } from '@/lib/theme';
+import { useColors, useLook } from '@/lib/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -23,10 +21,10 @@ export default function RootLayout() {
   const phase = useStore((s) => s.phase);
   const demo = useStore((s) => s.demo);
   const pendingCode = useStore((s) => s.pendingCode);
-  const [fontsReady, fontError] = useFonts({
-    Gabarito_400Regular, Gabarito_500Medium, Gabarito_600SemiBold, Gabarito_700Bold, Gabarito_900Black,
-  });
-  const loaded = (fontsReady || !!fontError) && phase !== 'loading';
+  const [fontsReady, fontError] = useFonts({ InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600SemiBold });
+  const lookReady = useLook((s) => s.ready);
+  const offline = useStore((s) => !!s.offlineSince);
+  const loaded = (fontsReady || !!fontError) && lookReady && phase !== 'loading';
 
   useEffect(() => { useStore.getState().boot(); }, []);
   useEffect(() => { if (loaded) void SplashScreen.hideAsync(); }, [loaded]);
@@ -48,21 +46,40 @@ export default function RootLayout() {
       useStore.getState().selectCircle(circleId);
       if (kind === 'buzz') router.push('/buzz');
       else if (kind === 'ask') router.push('/check-in');
+      else if (kind === 'planned') router.push('/trips');
+      else if (kind === 'meet' || kind === 'meet_there') router.push('/');
       else router.push({ pathname: '/member/[id]', params: { id: userId } });
     });
     return () => { sub.remove(); stopTaps(); };
   }, [phase, demo]);
 
+  // Out of signal: keep trying quietly, so the app catches up by itself.
+  useEffect(() => {
+    if (!offline) return;
+    const t = setInterval(() => { if (AppState.currentState === 'active') void useStore.getState().refresh(); }, 20_000);
+    return () => clearInterval(t);
+  }, [offline]);
+
   if (!loaded) return null;
   return (
     <SafeAreaProvider>
-      <StatusBar style="auto" />
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Protected guard={phase === 'ready'}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="member/[id]" />
+          <Stack.Screen name="activity" />
+          <Stack.Screen name="places" />
           <Stack.Screen name="sharing" />
           <Stack.Screen name="profile" />
+          <Stack.Screen name="look" />
+          <Stack.Screen name="safety" />
+          <Stack.Screen name="stay-live" />
+          <Stack.Screen name="plan/[id]" />
+          <Stack.Screen name="plan/edit" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="plan/item" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="meet/[id]" />
+          <Stack.Screen name="meet/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="circle/switch" options={{ presentation: 'modal' }} />
           <Stack.Screen name="circle/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="circle/join" options={{ presentation: 'modal' }} />

@@ -11,7 +11,7 @@ const why = `${name} shows your location to the circles you join, even when the 
 const config: ExpoConfig = {
   name,
   slug: 'porchlight',
-  version: '1.0.0',
+  version: '2.0.0',
   scheme: 'porchlight',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
@@ -35,7 +35,7 @@ const config: ExpoConfig = {
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
     adaptiveIcon: {
-      backgroundColor: '#14183A',
+      backgroundColor: '#0B2A33',
       foregroundImage: './assets/android-icon-foreground.png',
       monochromeImage: './assets/android-icon-monochrome.png',
     },
@@ -47,7 +47,7 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-font',
-    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: '#4FB4FF', dark: { image: './assets/splash-icon.png', backgroundColor: '#0D1030' } }],
+    ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: '#F6F9F9', dark: { image: './assets/splash-icon.png', backgroundColor: '#0B1518' } }],
     ['expo-location', {
       locationWhenInUsePermission: why,
       locationAlwaysAndWhenInUsePermission: why,
@@ -56,7 +56,7 @@ const config: ExpoConfig = {
       isAndroidBackgroundLocationEnabled: true,
       isAndroidForegroundServiceEnabled: true,
     }],
-    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#14183A' }],
+    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#0F5C6E' }],
     // Android's code shrinker removes a constructor that background tasks need, and the app then
     // crashes on launch. Leave it off unless you test a shrunk build on a real phone.
     ['expo-build-properties', { android: { enableMinifyInReleaseBuilds: false, enableShrinkResourcesInReleaseBuilds: false } }],

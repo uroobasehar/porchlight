@@ -1,14 +1,38 @@
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Page, Txt } from '@/components/ui';
+import { Badge, Button, Page, Panel, Row, Txt } from '@/components/ui';
+import { helpIn } from '@/lib/emergency';
 import { ago } from '@/lib/describe';
-import { openDialer } from '@/lib/links';
+import { call, openDialer } from '@/lib/links';
 import { whereAmI } from '@/lib/location-task';
 import { useNow, useStore } from '@/lib/store';
 import { font, useColors } from '@/lib/theme';
+import { cityAt } from '@/lib/where';
 
 const HOLD_MS = 1500;
+
+/** The numbers to call in the country this phone is in, worked out without a connection. */
+function LocalNumbers() {
+  const say = useStore((s) => s.say);
+  const spot = useStore((s) => s.data.circles.flatMap((x) => x.members).find((m) => m.userId === s.data.me?.id && m.lat != null));
+  const city = spot ? cityAt({ lat: spot.lat!, lng: spot.lng! }) : null;
+  const numbers = helpIn(city?.cc);
+  const fail = () => say('This device can’t make calls.', true);
+  if (!city || !numbers) {
+    return (
+      <Panel title="Emergency services" note="112 works from mobile phones in many countries, and 911 in most of the Americas.">
+        <Button label="Open phone to call for help" icon="phone" kind="quiet" onPress={() => { openDialer().catch(fail); }} style={{ marginTop: 6 }} />
+      </Panel>
+    );
+  }
+  return (
+    <Panel title={`Emergency numbers, ${city.country}`} note="Porchlight doesn’t call them for you. Numbers can change, so check them when you arrive somewhere new.">
+      {numbers.map((n, i) => <Row key={n.label} left={<Badge icon="phone" alarm />} title={n.number} subtitle={n.label} onPress={() => { call(n.number).catch(fail); }} last={i === numbers.length - 1} />)}
+    </Panel>
+  );
+}
 
 export default function Sos() {
   const c = useColors();
@@ -61,7 +85,7 @@ export default function Sos() {
       <Page title="Your SOS is on" close="close">
         <Txt>{names(active.map((x) => x.id))} got an alert {since ? ago(since, now) : ''}{located ? ' and can see exactly where you are' : ''}.</Txt>
         {!located && <Txt kind="strong">Your phone hasn’t found your location yet, so tell them where you are.</Txt>}
-        <Button label="Open phone to call for help" icon="phone" kind="alarm" onPress={() => { openDialer().catch(() => say('This device can’t make calls.', true)); }} />
+        <LocalNumbers />
         <Button label="End SOS" kind="quiet" onPress={end} />
       </Page>
     );
@@ -78,8 +102,8 @@ export default function Sos() {
               <Pressable
                 key={x.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
                 onPress={() => setPicked((p) => (on ? p.filter((i) => i !== x.id) : [...p, x.id]))}
-                style={[styles.chip, { backgroundColor: on ? c.action : c.sunken }]}>
-                <Txt kind="small" color={on ? c.onAction : c.text} style={{ fontFamily: font.medium }}>{x.name}</Txt>
+                style={[styles.chip, { backgroundColor: on ? c.soft : 'transparent', borderColor: on ? c.action : c.line }]}>
+                <Txt kind="small" color={on ? c.action : c.text} style={{ fontFamily: font.medium }}>{x.name}</Txt>
               </Pressable>
             );
           })}
@@ -96,15 +120,17 @@ export default function Sos() {
           <Txt color={c.onAlarm} style={{ fontFamily: font.medium }}>{picked.length ? 'Press and hold' : 'Pick a circle'}</Txt>
         </Pressable>
       </View>
-      <Txt kind="strong">Porchlight doesn’t contact the emergency services.</Txt>
-      <Button label="Open phone to call for help" icon="phone" kind="quiet" onPress={() => { openDialer().catch(() => say('This device can’t make calls.', true)); }} />
+      <LocalNumbers />
+      <Panel>
+        <Row left={<Badge icon="heart" />} title="Emergency card" subtitle={data.cards.some((x) => x.userId === data.me?.id) ? 'Your circle can read it while your SOS is on' : 'Add your blood type, allergies and who to call'} onPress={() => router.push('/safety')} last />
+      </Panel>
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  chip: { minHeight: 42, borderRadius: 21, paddingHorizontal: 16, justifyContent: 'center' },
+  chip: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 15, justifyContent: 'center' },
   big: { width: 220, height: 220, borderRadius: 110, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   fill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.28)' },
-  bigText: { fontFamily: font.bold, fontSize: 52, lineHeight: 58 },
+  bigText: { fontFamily: font.medium, fontSize: 50, lineHeight: 58, letterSpacing: 1 },
 });

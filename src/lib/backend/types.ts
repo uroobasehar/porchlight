@@ -1,4 +1,4 @@
-import type { Fix, Invite, InvitePreview, JourneyPlan, PlaceDraft, Role, Snapshot, WatchKind } from '../types';
+import type { EmergencyCard, Fix, Invite, InvitePreview, ItemDraft, JourneyPlan, PlaceDraft, PlanDraft, Role, Snapshot, WatchKind } from '../types';
 
 /**
  * Everything the screens need from a server. There are two versions: `supabase.ts` is the real
@@ -36,6 +36,19 @@ export interface Backend {
   askCheckIn(circleId: string, userId: string): Promise<void>;
   startSos(circleId: string, at: { lat: number; lng: number } | null): Promise<void>;
   endSos(circleId: string): Promise<void>;
+
+  /** Makes a planned trip, or changes one that has an id. Returns the id. */
+  savePlan(circleId: string, plan: PlanDraft): Promise<string>;
+  deletePlan(planId: string): Promise<void>;
+  saveItem(planId: string, item: ItemDraft): Promise<void>;
+  deleteItem(itemId: string): Promise<void>;
+  createMeetup(circleId: string, m: { name: string; lat: number; lng: number; meetAt: string }): Promise<string>;
+  answerMeetup(meetupId: string, going: boolean): Promise<void>;
+  cancelMeetup(meetupId: string): Promise<void>;
+  /** Null switches it off. */
+  setDailyCheck(circleId: string, check: { byTime: string; tz: string } | null): Promise<void>;
+  /** Null deletes it. */
+  saveCard(card: Omit<EmergencyCard, 'userId'> | null): Promise<void>;
 
   savePlace(circleId: string, place: PlaceDraft): Promise<void>;
   deletePlace(placeId: string): Promise<void>;

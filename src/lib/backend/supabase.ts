@@ -1,5 +1,5 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
-import type { Checkpoint, Circle, CircleEvent, Drive, Invite, InvitePreview, Journey, Member, Place, Profile, Snapshot, Watch } from '../types';
+import type { Checkpoint, Circle, CircleEvent, Drive, EmergencyCard, Invite, InvitePreview, Journey, Meetup, Member, Place, Plan, PlanItem, Profile, Snapshot, Watch } from '../types';
 import type { Backend } from './types';
 
 // Rows arrive untyped, and the `toX` functions give them a shape. For generated types run:
@@ -37,6 +37,26 @@ const toJourney = (r: Row): Journey => ({
   circleId: r.circle_id, userId: r.user_id, placeId: r.place_id, nearM: r.near_m, dueAt: r.due_at, watch: r.watch, startedAt: r.started_at,
 });
 
+const toItem = (r: Row): PlanItem => ({
+  id: r.id, planId: r.plan_id, kind: r.kind, title: r.title, from: r.from_name, to: r.to_name,
+  startsAt: r.starts_at, startsTz: r.starts_tz, endsAt: r.ends_at, endsTz: r.ends_tz, note: r.note,
+});
+
+const toPlan = (r: Row): Plan => ({
+  id: r.id, circleId: r.circle_id, title: r.title, startsOn: r.starts_on, endsOn: r.ends_on, createdBy: r.created_by,
+  people: (r.plan_people as Row[]).map((p) => p.user_id), items: (r.plan_items as Row[]).map(toItem).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
+});
+
+const toMeetup = (r: Row): Meetup => ({
+  id: r.id, circleId: r.circle_id, name: r.name, lat: r.lat, lng: r.lng, meetAt: r.meet_at, createdBy: r.created_by,
+  people: (r.meetup_people as Row[]).map((p) => ({ userId: p.user_id, going: p.going, arrivedAt: p.arrived_at })),
+});
+
+const toCard = (r: Row): EmergencyCard => ({
+  userId: r.user_id, blood: r.blood ?? '', conditions: r.conditions ?? '', medicines: r.medicines ?? '',
+  contactName: r.contact_name ?? '', contactPhone: r.contact_phone ?? '', insurance: r.insurance ?? '',
+});
+
 export const toEvent = (r: Row): CircleEvent => ({
   id: r.id, circleId: r.circle_id, kind: r.kind, actorId: r.actor_id, actorName: r.actor_name,
   targetId: r.target_id, placeName: r.place_name, note: r.note, createdAt: r.created_at,
@@ -66,7 +86,7 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
   const rpc = async <T = unknown>(name: string, args?: Row): Promise<T> => unwrap(await db.rpc(name, args)) as T;
 
   async function load(): Promise<Snapshot> {
-    const [profiles, circles, members, states, places, events, watches, drives, checkpoints, journeys] = await Promise.all([
+    const [profiles, circles, members, states, places, events, watches, drives, checkpoints, journeys, plans, meetups, checks, cards] = await Promise.all([
       db.from('profiles').select('id, name, phone, color, sign').then(unwrap),
       db.from('circles').select('id, name, emoji, speed_alert_kmh, created_at').order('created_at').then(unwrap),
       db.from('circle_members').select('*').then(unwrap),
@@ -77,7 +97,11 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
       db.from('drives').select('*').order('started_at', { ascending: false }).limit(300).then(unwrap),
       db.from('checkpoints').select('*').order('created_at').then(unwrap),
       db.from('journeys').select('*').then(unwrap),
-    ]) as [Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[]];
+      db.from('plans').select('*, plan_people(user_id), plan_items(*)').order('starts_on').then(unwrap),
+      db.from('meetups').select('*, meetup_people(*)').order('meet_at').then(unwrap),
+      db.from('daily_checks').select('*').then(unwrap),
+      db.from('emergency_cards').select('*').then(unwrap),
+    ]) as Row[][] as [Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[], Row[]];
 
     const profileById = new Map(profiles.map((p) => [p.id, toProfile(p)]));
     const stateByKey = new Map(states.map((s) => [`${s.circle_id}:${s.user_id}`, s]));
@@ -90,6 +114,9 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
         emoji: c.emoji,
         speedAlertKmh: c.speed_alert_kmh,
         places: places.filter((p) => p.circle_id === c.id).map(toPlace),
+        plans: plans.filter((p) => p.circle_id === c.id).map(toPlan),
+        meetups: meetups.filter((m) => m.circle_id === c.id).map(toMeetup),
+        dailyChecks: checks.filter((d) => d.circle_id === c.id).map((d) => ({ userId: d.user_id, byTime: String(d.by_time).slice(0, 5), tz: d.tz })),
         members: members
           .filter((m) => m.circle_id === c.id && profileById.has(m.user_id))
           .map((m): Member => {
@@ -107,6 +134,7 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
       drives: drives.map(toDrive),
       checkpoints: checkpoints.map(toCheckpoint),
       journeys: journeys.map(toJourney),
+      cards: cards.map(toCard),
     };
     return latest;
   }
@@ -135,7 +163,7 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
           };
           onChange(latest);
         });
-      for (const table of ['events', 'circle_members', 'circles', 'places', 'watches', 'profiles', 'drives', 'checkpoints', 'journeys']) {
+      for (const table of ['events', 'circle_members', 'circles', 'places', 'watches', 'profiles', 'drives', 'checkpoints', 'journeys', 'plans', 'plan_people', 'plan_items', 'meetups', 'meetup_people', 'daily_checks']) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table }, reload);
       }
       // Fires on first connect and after every dropped connection, so nothing missed stays missed.
@@ -184,6 +212,33 @@ export function createSupabaseBackend(db: SupabaseClient, userId: string): Backe
     askCheckIn: (id, user) => rpc('ask_check_in', { p_circle: id, p_target: user }),
     startSos: (id, at) => rpc('start_sos', { p_circle: id, p_lat: at?.lat ?? null, p_lng: at?.lng ?? null }),
     endSos: (id) => rpc('end_sos', { p_circle: id }),
+
+    savePlan: (id, p) => rpc<string>('save_plan', {
+      p_circle: id, p_plan: p.id ?? null, p_title: p.title, p_from: p.startsOn, p_to: p.endsOn, p_people: p.people,
+    }),
+    async deletePlan(id) { unwrap(await db.from('plans').delete().eq('id', id)); },
+    saveItem: (plan, i) => rpc('save_plan_item', {
+      p_plan: plan, p_item: i.id ?? null, p_kind: i.kind, p_title: i.title, p_from: i.from, p_to: i.to,
+      p_starts_at: i.startsAt, p_starts_tz: i.startsTz, p_ends_at: i.endsAt, p_ends_tz: i.endsTz, p_note: i.note,
+    }),
+    async deleteItem(id) { unwrap(await db.from('plan_items').delete().eq('id', id)); },
+    createMeetup: (id, m) => rpc<string>('create_meetup', { p_circle: id, p_name: m.name, p_lat: m.lat, p_lng: m.lng, p_at: m.meetAt }),
+    answerMeetup: (id, going) => rpc('answer_meetup', { p_meetup: id, p_going: going }),
+    async cancelMeetup(id) { unwrap(await db.from('meetups').delete().eq('id', id)); },
+    async setDailyCheck(id, check) {
+      if (check) await rpc('set_daily_check', { p_circle: id, p_by: check.byTime, p_tz: check.tz });
+      else unwrap(await db.from('daily_checks').delete().match({ circle_id: id, user_id: userId }));
+    },
+    async saveCard(card) {
+      const table = db.from('emergency_cards');
+      if (!card) return void unwrap(await table.delete().eq('user_id', userId));
+      const row = {
+        blood: card.blood, conditions: card.conditions, medicines: card.medicines,
+        contact_name: card.contactName, contact_phone: card.contactPhone, insurance: card.insurance, updated_at: new Date().toISOString(),
+      };
+      const old = unwrap(await table.select('user_id').eq('user_id', userId).maybeSingle());
+      unwrap(old ? await table.update(row).eq('user_id', userId) : await table.insert({ user_id: userId, ...row }));
+    },
 
     async savePlace(circleId, p) {
       const row = {

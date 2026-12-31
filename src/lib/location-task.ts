@@ -7,9 +7,31 @@ import { checkForNews } from './alerts';
 import { toEvent } from './backend/supabase';
 import { inExpoGo } from './env';
 import { distanceM } from './geo';
+import { cityAt } from './where';
+import { notifications } from './push';
 import { supabase } from './supabase';
 
 const TASK = 'porchlight-location';
+const CITY = 'last-city';
+
+/**
+ * Tells the circles when someone reaches another country, or a city more than 100 km from the last
+ * one. Passing through at speed doesn't count, so a motorway drive isn't a string of alerts.
+ */
+async function announceCity(loc: Location.LocationObject): Promise<void> {
+  const here = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+  const speed = loc.coords.speed ?? 0;
+  const city = (loc.coords.accuracy ?? 0) <= 2000 ? cityAt(here) : null;
+  if (!supabase || !city || speed > 70) return;
+  const last = JSON.parse((await AsyncStorage.getItem(CITY)) ?? 'null') as { name: string; cc: string; lat: number; lng: number } | null;
+  const keep = () => AsyncStorage.setItem(CITY, JSON.stringify({ name: city.name, cc: city.cc, ...here }));
+  if (!last) return keep(); // The first one is just where they started.
+  const moved = distanceM(last, here);
+  const abroad = city.cc !== last.cc && moved > 5_000;
+  if (!abroad && (moved < 100_000 || speed > 8 || city.name === last.name)) return;
+  const { error } = await supabase.rpc('announce_city', { p_city: city.name, p_country: city.country });
+  if (!error) await keep();
+}
 
 async function report(loc: Location.LocationObject): Promise<void> {
   if (!supabase) return;
@@ -29,6 +51,7 @@ async function report(loc: Location.LocationObject): Promise<void> {
     p_charging: state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL,
     p_at: new Date(loc.timestamp).toISOString(),
   });
+  await announceCity(loc);
 }
 
 if (Platform.OS !== 'web' && !inExpoGo) {
@@ -82,9 +105,9 @@ const options = (trip: boolean): Location.LocationTaskOptions => ({
   pausesUpdatesAutomatically: false,
   showsBackgroundLocationIndicator: true,
   foregroundService: {
-    notificationTitle: trip ? 'You’re on a trip' : 'Your porch light is on',
-    notificationBody: 'Sharing your location with your circles. Open the app to pause.',
-    notificationColor: '#14183A',
+    notificationTitle: trip ? 'You’re on the road' : 'Your circle can see you',
+    notificationBody: 'Sharing your location. Open Porchlight to pause.',
+    notificationColor: '#0F5C6E',
   },
 });
 
@@ -121,6 +144,7 @@ export async function startSharing(): Promise<LocationAccess> {
 export async function stopSharing(): Promise<void> {
   watching?.remove();
   watching = null;
+  await AsyncStorage.removeItem(CITY);
   if (Platform.OS === 'web' || inExpoGo) return;
   if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
 }
@@ -161,4 +185,17 @@ export async function nameOfSpot(p: { lat: number; lng: number }, long = false):
   } catch {
     return null;
   }
+}
+
+export type Health = { location: LocationAccess; alerts: boolean; battery: boolean };
+
+/** Whether anything in the phone's settings could stop people from seeing you, or you from hearing them. */
+export async function checkHealth(): Promise<Health> {
+  if (Platform.OS === 'web') return { location: 'open', alerts: false, battery: true };
+  const [location, alerts, limited] = await Promise.all([
+    getAccess(),
+    inExpoGo ? true : notifications().then((N) => N.getPermissionsAsync()).then((p) => p.granted),
+    Platform.OS === 'android' ? Battery.isBatteryOptimizationEnabledAsync().catch(() => false) : false,
+  ]);
+  return { location, alerts, battery: !limited };
 }

@@ -5,11 +5,10 @@ import QRCode from 'react-native-qrcode-svg';
 import { Button, Page, Txt } from '@/components/ui';
 import { inviteLink, prettyCode, shareInvite } from '@/lib/links';
 import { useCircle, useMe, useStore } from '@/lib/store';
-import { font, useColors } from '@/lib/theme';
+import { font } from '@/lib/theme';
 import type { Invite } from '@/lib/types';
 
 export default function InviteScreen() {
-  const c = useColors();
   const circle = useCircle();
   const me = useMe();
   const { run, say, ask } = useStore.getState();
@@ -52,11 +51,11 @@ export default function InviteScreen() {
     <Page title={`Invite to ${circle.name}`} close="close">
       {invite ? (
         <>
-          <View style={{ alignItems: 'center', gap: 16, backgroundColor: c.surface, borderRadius: 28, padding: 22 }}>
-            <View accessible accessibilityLabel="Invite QR code" style={{ backgroundColor: '#FFFFFF', padding: 10, borderRadius: 8 }}>
-              <QRCode value={inviteLink(invite.code)} size={176} color="#14183A" backgroundColor="#FFFFFF" />
+          <View style={{ alignItems: 'center', gap: 16, paddingVertical: 6 }}>
+            <View accessible accessibilityLabel="Invite QR code" style={{ backgroundColor: '#FFFFFF', padding: 14, borderRadius: 18 }}>
+              <QRCode value={inviteLink(invite.code)} size={176} color="#10242B" backgroundColor="#FFFFFF" />
             </View>
-            <Txt accessibilityLabel={invite.code.split('').join(' ')} selectable style={{ fontFamily: font.black, fontSize: 36, lineHeight: 40, letterSpacing: 3 }}>
+            <Txt accessibilityLabel={invite.code.split('').join(' ')} selectable style={{ fontFamily: font.medium, fontSize: 34, lineHeight: 40, letterSpacing: 4 }}>
               {prettyCode(invite.code)}
             </Txt>
             <Txt kind="small" muted style={{ textAlign: 'center' }}>Works for {invite.maxUses} people over the next 3 days.</Txt>

@@ -1,23 +1,17 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Street, useSky, type Neighbour } from '@/components/Street';
+import { Arcade } from '@/components/Sky';
 import { Button, Choice, Field, Page, Txt } from '@/components/ui';
 import { createAccount, signIn, signInWithGoogle } from '@/lib/auth';
-import type { Light } from '@/lib/describe';
+import { clock } from '@/lib/describe';
 import { hasServer } from '@/lib/env';
-import { useStore } from '@/lib/store';
+import { useNow, useStore } from '@/lib/store';
+import { wall } from '@/lib/time';
 
-const HOUSES: Omit<Neighbour, 'light'>[] = [
-  { id: 'nadia', name: 'Nadia', color: 'cranberry', sign: '🌷', atHome: true },
-  { id: 'omar', name: 'Omar', color: 'spruce' },
-  { id: 'zoe', name: 'Zoe', color: 'plum', sign: '🎸', atHome: true },
-  { id: 'grandad', name: 'Grandad', color: 'delft' },
-];
+const CITIES = [['Karachi', 'Asia/Karachi'], ['Istanbul', 'Europe/Istanbul'], ['London', 'Europe/London'], ['New York', 'America/New_York']] as const;
 
 export default function Welcome() {
-  const inset = useSafeAreaInsets();
-  const sky = useSky();
+  const now = useNow();
   const { startDemo, say } = useStore.getState();
   const invited = useStore((s) => !!s.pendingCode);
   const [mode, setMode] = useState<'new' | 'back'>('new');
@@ -29,9 +23,9 @@ export default function Welcome() {
   const passwordBox = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => () => { live.current = false; }, []);
 
-  // The lights come on along the street, one house at a time.
+  // The lights come on one at a time.
   useEffect(() => {
-    if (lit >= HOUSES.length) return;
+    if (lit >= CITIES.length) return;
     const t = setTimeout(() => setLit((n) => n + 1), 420);
     return () => clearTimeout(t);
   }, [lit]);
@@ -49,12 +43,8 @@ export default function Welcome() {
 
   return (
     <Page
-      title="See who’s home, and who’s on their way"
-      hero={
-        <Street height={330 + inset.top} top={inset.top + 14} people={HOUSES.map((h, i) => ({ ...h, light: (i < lit ? 'on' : 'off') satisfies Light }))}>
-          <Txt kind="heading" color={sky.ink} style={{ paddingHorizontal: 20 }}>Porchlight</Txt>
-        </Street>
-      }>
+      title="Stay close from anywhere" lead="See where your people are, what time it is there, and that they’re all right."
+      hero={<Arcade width={78} panes={CITIES.map(([city, tz], i) => ({ id: city, title: city, under: clock(now, tz), hour: wall(now, tz).hour, light: i < lit ? 'on' : undefined }))} />}>
       {invited && <Txt kind="strong">You have an invite. Sign in and it will be waiting.</Txt>}
 
       {hasServer && (

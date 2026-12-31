@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alertText } from '@/lib/alerts';
 import { REPLIES } from '@/lib/buzzes';
 import { useStore } from '@/lib/store';
-import { BLOCK, BLOCK_INK, font, useColors } from '@/lib/theme';
+import { font, useColors } from '@/lib/theme';
 import type { CircleEvent } from '@/lib/types';
-import { Door } from './Door';
+import { Arch } from './Arch';
 import { Button, IconButton, Txt } from './ui';
 
 /** A buzz, SOS or check-in request that arrived while the app is open. */
@@ -19,7 +19,7 @@ function Incoming({ e }: { e: CircleEvent }) {
   const close = () => useStore.setState((s) => (s.incoming?.id === e.id ? { incoming: null } : {}));
 
   useEffect(() => {
-    Animated.spring(slide, { toValue: 0, useNativeDriver: false, bounciness: 9, speed: 14 }).start();
+    Animated.spring(slide, { toValue: 0, useNativeDriver: false, bounciness: 3, speed: 14 }).start();
     if (e.kind === 'sos' || worry) return; // These stay until someone deals with it.
     const t = setTimeout(close, 9000);
     return () => clearTimeout(t);
@@ -28,35 +28,37 @@ function Incoming({ e }: { e: CircleEvent }) {
 
   const from = circle?.members.find((m) => m.userId === e.actorId);
   const sos = e.kind === 'sos';
-  const ink = sos ? '#FFFFFF' : BLOCK_INK;
-  const worry = ['late', 'stopped', 'quiet'].includes(e.kind);
-  const fill = sos ? c.alarm : worry ? BLOCK.invite : e.kind === 'buzz' || e.kind === 'ask' ? BLOCK.buzz : BLOCK.heading;
+  const worry = ['late', 'stopped', 'quiet', 'missed'].includes(e.kind);
+  const ink = sos ? c.onAlarm : c.text;
   const { title, body } = e.kind === 'ask' ? { title: `${e.actorName} asks`, body: 'Can you check in?' } : alertText(e, circle?.name ?? 'your circle');
   const open = () => {
     close();
     selectCircle(e.circleId);
-    if (e.kind !== 'buzz' && e.kind !== 'ask' && e.actorId) router.push({ pathname: '/member/[id]', params: { id: e.actorId } });
-    else router.push(e.kind === 'ask' ? '/check-in' : '/buzz');
+    if (e.kind === 'ask') router.push('/check-in');
+    else if (e.kind === 'buzz') router.push('/buzz');
+    else if (e.kind === 'planned') router.push('/trips');
+    else if (e.kind === 'meet') router.push('/');
+    else if (e.actorId) router.push({ pathname: '/member/[id]', params: { id: e.actorId } });
   };
   const reply = (text: string) => { close(); void run((b) => b.sendBuzz(e.circleId, text, e.targetId ? e.actorId : null), 'Sent'); };
 
   return (
-    <Animated.View accessibilityLiveRegion="assertive" style={[styles.incoming, { backgroundColor: fill, transform: [{ translateY: slide }] }]}>
+    <Animated.View accessibilityLiveRegion="assertive" style={[styles.incoming, { backgroundColor: sos ? c.alarm : c.surface, boxShadow: c.shadow, borderColor: worry ? c.alarm : c.line, transform: [{ translateY: slide }] }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${body}. Open`} onPress={open} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Door name={e.actorName} color={from?.color ?? 'spruce'} sign={from?.sign} light={sos ? 'sos' : undefined} size={36} pop />
+          <Arch name={e.actorName} color={from?.color ?? 'spruce'} sign={from?.sign} size={34} />
           <View style={{ flex: 1 }}>
-            <Txt kind="small" color={ink} style={{ fontFamily: font.semibold }}>{title}</Txt>
-            <Txt kind="heading" color={ink} accessibilityRole="text" numberOfLines={2}>{body}</Txt>
+            <Txt kind="small" color={sos ? ink : worry ? c.alarmText : c.muted}>{title}</Txt>
+            <Txt kind="strong" color={ink} numberOfLines={3}>{body}</Txt>
           </View>
         </Pressable>
-        <View style={styles.x}><IconButton icon="close" label="Dismiss" color={BLOCK_INK} onPress={close} /></View>
+        <IconButton icon="close" label="Dismiss" color={sos ? ink : c.muted} onPress={close} />
       </View>
       {e.kind === 'buzz' && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
           {REPLIES.map((r) => (
-            <Pressable key={r} accessibilityRole="button" accessibilityLabel={`Reply ${r}`} onPress={() => reply(r)} style={({ pressed }) => [styles.reply, { opacity: pressed ? 0.6 : 1 }]}>
-              <Txt kind="small" color={BLOCK_INK} style={{ fontFamily: font.bold }}>{r}</Txt>
+            <Pressable key={r} accessibilityRole="button" accessibilityLabel={`Reply ${r}`} onPress={() => reply(r)} style={({ pressed }) => [styles.reply, { backgroundColor: c.soft, opacity: pressed ? 0.6 : 1 }]}>
+              <Txt kind="small" color={c.action} style={{ fontFamily: font.medium }}>{r}</Txt>
             </Pressable>
           ))}
         </View>
@@ -94,8 +96,8 @@ export function Overlays() {
       {incoming && <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 8 }]}><Incoming key={incoming.id} e={incoming} /></View>}
       {toast && (
         <View pointerEvents="none" style={[styles.toastWrap, { bottom: inset.bottom + (keyboard ? keyboard + 70 : 78) }]}>
-          <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.toast, { backgroundColor: toast.bad ? c.alarm : c.text }]}>
-            <Txt kind="small" color={toast.bad ? c.onAlarm : c.surface} style={{ fontFamily: font.semibold }}>{toast.text}</Txt>
+          <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.toast, { backgroundColor: toast.bad ? c.alarm : c.text, boxShadow: c.shadow }]}>
+            <Txt kind="small" color={toast.bad ? c.onAlarm : c.bg} style={{ fontFamily: font.medium }}>{toast.text}</Txt>
           </View>
         </View>
       )}
@@ -120,11 +122,10 @@ export function Overlays() {
 
 const styles = StyleSheet.create({
   top: { position: 'absolute', left: 10, right: 10, zIndex: 20, alignItems: 'center' },
-  incoming: { width: '100%', maxWidth: 480, borderRadius: 26, padding: 12, gap: 10, boxShadow: '0 8px 28px rgba(16, 20, 60, 0.35)' },
-  x: { backgroundColor: 'rgba(255,255,255,0.75)', borderRadius: 22 },
-  reply: { backgroundColor: '#FFFFFF', borderRadius: 18, minHeight: 36, paddingHorizontal: 13, justifyContent: 'center' },
+  incoming: { width: '100%', maxWidth: 480, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 12, paddingLeft: 13, paddingRight: 6, gap: 10 },
+  reply: { borderRadius: 18, minHeight: 36, paddingHorizontal: 13, justifyContent: 'center' },
   toastWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 10 },
-  toast: { borderRadius: 24, paddingHorizontal: 20, paddingVertical: 12, maxWidth: 440 },
+  toast: { borderRadius: 16, paddingHorizontal: 18, paddingVertical: 11, maxWidth: 440 },
   scrim: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 12 },
-  dialog: { borderRadius: 28, padding: 22, gap: 6, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  dialog: { borderRadius: 24, padding: 22, gap: 6, width: '100%', maxWidth: 480, alignSelf: 'center' },
 });
